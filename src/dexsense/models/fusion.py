@@ -1,0 +1,103 @@
+"""Late-temporal fusion model: one encoder per modality -> 50 Hz token per modality -> concat -> GRU.
+
+Same architecture for every ablation variant; a variant only changes which encoders exist.
+With `modality_dropout > 0` all encoders exist and whole modalities are randomly zeroed per sample
+during training (a learned "missing" vector replaces them, plus a presence bit), so one model can be
+evaluated on every subset.
+"""
+
+from __future__ import annotations
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+D = 64          # per-modality token size
+H = 128         # GRU hidden size
+
+
+class ProprioEnc(nn.Module):
+    def __init__(self, d_in: int):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(d_in, D), nn.GELU(), nn.Linear(D, D))
+
+    def forward(self, x):            # (B, T, d_in)
+        return self.net(x)
+
+
+class TactileEnc(nn.Module):
+    """Shared per-finger MLP over the 4x4 taxel grid, then mix the 4 fingers."""
+
+    def __init__(self, channels: int):
+        super().__init__()
+        self.finger = nn.Sequential(nn.Linear(16 * channels, 64), nn.GELU(), nn.Linear(64, 32))
+        self.finger_emb = nn.Parameter(torch.zeros(4, 32))
+        self.mix = nn.Sequential(nn.Linear(4 * 32, D), nn.GELU(), nn.Linear(D, D))
+
+    def forward(self, x):            # (B, T, 4, 16, C)
+        B, T = x.shape[:2]
+        f = self.finger(x.flatten(3)) + self.finger_emb      # (B, T, 4, 32)
+        return self.mix(f.flatten(2))
+
+
+class ImuEnc(nn.Module):
+    """250 Hz -> 50 Hz with strided 1-D convolutions (keeps vibration content up to the filter)."""
+
+    def __init__(self, d_in: int = 30):
+        super().__init__()
+        self.net = nn.Sequential(nn.Conv1d(d_in, D, 9, stride=5, padding=4), nn.GELU(),
+                                 nn.Conv1d(D, D, 3, padding=1), nn.GELU(), nn.Conv1d(D, D, 1))
+
+    def forward(self, x):            # (B, T250, 30) -> (B, T250/5, D)
+        return self.net(x.transpose(1, 2)).transpose(1, 2)
+
+
+class VisionEnc(nn.Module):
+    """Small CNN per 64x64 frame (5 Hz), repeated to 50 Hz (hold-last)."""
+
+    def __init__(self, repeat: int = 10):
+        super().__init__()
+        self.repeat = repeat
+        self.cnn = nn.Sequential(
+            nn.Conv2d(3, 32, 5, 2, 2), nn.GELU(), nn.Conv2d(32, 64, 3, 2, 1), nn.GELU(),
+            nn.Conv2d(64, 64, 3, 2, 1), nn.GELU(), nn.Conv2d(64, 128, 3, 2, 1), nn.GELU(),
+            nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(128, D))
+
+    def forward(self, x):            # (B, F, 3, 64, 64)
+        B, Fr = x.shape[:2]
+        z = self.cnn(x.flatten(0, 1)).view(B, Fr, D)
+        return z.repeat_interleave(self.repeat, dim=1)
+
+
+class FusionModel(nn.Module):
+    def __init__(self, modalities: tuple[str, ...], proprio_dim: int = 56, tactile_channels: int = 3,
+                 modality_dropout: float = 0.0):
+        super().__init__()
+        self.mods = tuple(modalities)
+        self.p_drop = modality_dropout
+        enc = {"proprio": lambda: ProprioEnc(proprio_dim), "privileged": lambda: ProprioEnc(13),
+               "tactile": lambda: TactileEnc(tactile_channels), "imu": lambda: ImuEnc(),
+               "vision": lambda: VisionEnc()}
+        self.enc = nn.ModuleDict({m: enc[m]() for m in self.mods})
+        self.missing = nn.ParameterDict({m: nn.Parameter(torch.zeros(D)) for m in self.mods})
+        n = len(self.mods)
+        self.inp = nn.Sequential(nn.LayerNorm(n * (D + 1)), nn.Linear(n * (D + 1), H), nn.GELU())
+        self.gru = nn.GRU(H, H, batch_first=True)
+        self.head = nn.Sequential(nn.Linear(H, 64), nn.GELU(), nn.Dropout(0.1), nn.Linear(64, 1))
+
+    def forward(self, x: dict[str, torch.Tensor], present: dict[str, torch.Tensor] | None = None):
+        """`present[m]` (B,) bool: modality available; default all present (dropout applied in training)."""
+        toks, T = [], None
+        B = next(iter(x.values())).shape[0]
+        for m in self.mods:
+            z = self.enc[m](x[m])                       # (B, T, D)
+            T = z.shape[1] if T is None else T
+            z = z[:, :T] if z.shape[1] >= T else F.pad(z, (0, 0, 0, T - z.shape[1]), mode="replicate")
+            p = torch.ones(B, dtype=torch.bool, device=z.device) if present is None else present[m]
+            if self.training and self.p_drop > 0:
+                p = p & (torch.rand(B, device=z.device) > self.p_drop)
+            pf = p.float()[:, None, None]
+            z = pf * z + (1 - pf) * self.missing[m]
+            toks += [z, pf.expand(B, z.shape[1], 1)]
+        h, _ = self.gru(self.inp(torch.cat(toks, -1)))
+        return self.head(h[:, -1]).squeeze(-1)

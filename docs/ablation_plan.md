@@ -115,3 +115,28 @@ Streams (raw, noise-free — noise/dropout are added at training time):
 tactile goes to zero). Input windows that include the full lift make prediction trivial for these.
 Main setting: input up to **lift start** (= after grasp closure), plus an early-prediction curve over
 cut-off times (grasp → lift end). This matches the TU Dresden setup (predict from pre-lift data).
+
+## Training setup (2026-12-03)
+
+1. `python scripts/build_cache.py data/sim_a/v1` → `data/sim_a/v1/cache/`: fixed window
+   [lift start − 2.0 s, lift start + 1.5 s] per stream as float16/uint8 memmaps (~1.9 GB for 3000
+   episodes, ~13 min), camera resampled to 10 Hz / 64 px, split 70/15/15 stratified by shape × label.
+   Every episode is a new random object, so val/test objects are unseen instances.
+2. `src/dexsense/data/sim_dataset.py`: history window W = 2.0 s ending at the **cut-off**
+   (seconds after lift start; 0 = main setting). Model grid 50 Hz; IMU stays at 250 Hz into its encoder;
+   vision 5 Hz frames. Noise (train: fresh per sample, eval: fixed per sample): joint pos 0.005 rad,
+   joint vel 0.05 rad/s, tactile 0.02, acc 0.05 m/s² + per-episode bias, gyro 0.005 rad/s + bias,
+   camera brightness/contrast jitter (train only). Per-channel normalization from train samples.
+3. `src/dexsense/models/fusion.py`: encoder per modality → 64-d token at 50 Hz → concat (+ presence bit)
+   → GRU(128) → logit. Tactile: shared per-finger MLP over the 4×4×C grid. IMU: strided 1-D conv.
+   Vision: 4-layer CNN per frame. `modality_dropout` zeroes whole modalities in training.
+4. `src/dexsense/variants.py`: 9 main variants (proprio in all) + sub-ablations
+   (`tactile_normal`, `proprio_no_target`, `tactile_no_target`, `all_dropout`).
+5. `scripts/train.py` (one run, model selection on val AUROC, test once) and
+   `scripts/run_ablation.py` (variants × seeds, skips finished runs, writes `summary.csv`).
+
+Smoke test on the first 448 episodes (3 epochs, numbers not meaningful): everything runs; proprio alone
+already reaches AUROC ~0.89 → joint angles after closure carry a lot of grip information.
+
+Compute estimate (CPU, 2100 train episodes): non-vision variants ~20 s/epoch → ~10 min per run;
+vision variants ~2.5 min/epoch → ~1.5 h per run → vision runs better on Kaggle GPU.
