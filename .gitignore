@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Data & outputs (never commit raw datasets)
+data/*
+!data/.gitkeep
+!data/README.md
+outputs/
+checkpoints/
+wandb/
+runs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
