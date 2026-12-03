@@ -112,8 +112,36 @@ Hardware paper only (16 × 6-axis IMU @200 Hz, 47 capacitive tactile sites, slip
 - `sparsh_skin` is the add-on for **magnetic** tactile (54 GB, unlabeled → self-supervised pretraining only).
 - `tactidex` gives human pressure + kinematics but no vision; `vtdexmanip` needs Linux + NVIDIA GPU for its benchmark.
 
+## First look at one `grasp_stability` trial (2026-12-03)
+
+Access without downloading whole zips: OPARA's REST API supports HTTP range requests and the zips are *stored*
+(uncompressed) → `scripts/fetch_grasp_stability.py` reads the zip directory remotely (~4 s) and pulls single
+trials (~115 MB, ~1 min at ~1.7 MB/s). `data01.zip` = 486 trials / 57.9 GB / 10 objects.
+`scripts/inspect_trial.py <file.h5>` prints label, phases and per-stream rates.
+
+Inspected: `data01/apple/20260415_112100.h5` (schema 1.8), label 0 (unstable, auto = manual).
+
+- **Length ~12.4 s**: reach 0 s → grasp 3.6 s → lift 7.7 s → recording ends at post_lift (12.4 s).
+  → Only pre-lift + lift data are in the file; the label is about what happens afterwards.
+- **~30 Hz streams**: RealSense RGB (JPEG bytes) + depth (331×480×640 uint16), Digit 360 tactile images
+  (JPEG, ~29 Hz, all 4 fingers), Tilburg joint pos/vel/action (16 DoF, deg), xArm joints, EE pose, **F/T**, action.
+- **Digit 360 serial channels — less than expected:**
+  - **IMU only on middle + ring finger** (not thumb/index): raw acc, gyro, mag, aux at **~13 Hz**, quaternion ~3 Hz.
+    Too slow for slip vibration; usable at most for finger orientation/motion.
+  - `pressure.csv`: ~84.7 kPa + temperature ~38 °C → internal **barometric** pressure (6–16 Hz), not contact force.
+  - `pressure_ap.csv`: 32–96 packets/s, each 2 channels × 25 uint16 values (hex) → effective ~0.8–2.4 kHz.
+    Meaning not documented — likely the high-rate pressure/acoustic channel. **Most promising non-image channel.**
+  - `gasht.csv` (ring only): **one** sample of temperature, pressure, humidity, gas → constant per trial, irrelevant.
+  - Audio: WAV per finger (48 kHz), plus chunk index.
+- **Timing:** all streams on one `perf_time` clock, but asynchronous with **gaps up to 0.3–0.7 s** → loader must
+  resample/align (e.g. to 30 Hz with hold-last or interpolation) and mask gaps.
+- Thumb and index have higher serial rates (16/96 Hz) than middle and ring (6/32 Hz) — probably USB bandwidth
+  shared with the IMU streams.
+
 ## Next checks
 
-- [ ] download one `grasp_stability` zip (~58 GB) and inspect an `.h5`: IMU/pressure rates, sync, file layout
-- [ ] decide storage: local disk vs Colab/Kaggle (1 zip ≈ Kaggle dataset limit?)
+- [x] inspect one `.h5`: IMU/pressure rates, sync, file layout
+- [ ] fetch ~20 trials across objects (2–3 GB) incl. stable ones; check label balance and rate consistency
+- [ ] decode `pressure_ap` (check toolkit.zip / repo code for meaning)
+- [ ] storage plan for training: Kaggle with a 200–500 trial subset fetched by the script
 - [ ] VTDexManip paper: confirm sensors and data format
