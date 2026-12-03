@@ -83,10 +83,35 @@ Sim + data generation on local CPU (MuJoCo). Small models train on CPU or Kaggle
   (the thumb hangs off-center in y). Box and cylinder lift reliably, sphere rolls away.
 - Debug tools: `scripts/render_grasp.py` (image strip), `scripts/plot_sensors.py` (sensor traces).
 
-Known issues to fix before data generation:
-1. Thumb touches the table during descend (thumb tactile active before the grasp phase) → raise
-   the grasp height or tuck the thumb → otherwise tactile "leaks" table contact.
-2. Start-up transient at t = 0 (hand starts at qpos 0, thumb outside its range) → initialize the
-   hand at the open pose and drop the first ~0.3 s.
-3. Grasps are too robust (2 cm offset still holds) → widen randomization (offset, mass, friction,
-   closure, shape) to reach a ~50/50 label balance.
+Known issues (found 2026-12-03) — all fixed:
+1. ~~Thumb touches the table during descend~~ → in the open pose the thumb reaches 0.142 m below the
+   palm, so `MIN_PALM_Z = 0.15`; hand-table contacts are counted per phase (0 in calibration runs).
+   Consequence: objects are 7–14 cm tall (cans/bottles); shorter ones can't be reached.
+2. ~~Start-up transient~~ → hand starts in the open pose (qpos = ctrl), 0.3 s settling not recorded.
+   Remaining IMU spikes come from fingertip impacts on the object (rigid contacts) → recorder
+   averages IMU over each 4 ms sample (like an IMU low-pass filter).
+3. ~~Grasps too robust~~ → randomization in `src/dexsense/sim/randomize.py`; calibrated on 400 episodes:
+   **51.5 % stable** (box 64 %, cylinder 36 %). Capsules/ellipsoids/spheres tip over in this top-down
+   pinch (0–17 % stable) → left out, otherwise shape alone would predict the label.
+   Known base rate: shape alone gives ~64 % accuracy → the proprio-only baseline must beat this.
+
+## Dataset generator (2026-12-03)
+
+`scripts/generate_dataset.py --out data/sim_a/v1 --n 3000 --workers 7` (resumable, parallel).
+One `ep_XXXXX.npz` per episode + `index.csv` (all sampled parameters, label, diagnostics).
+Streams (raw, noise-free — noise/dropout are added at training time):
+
+| stream | rate | shape | note |
+|---|---|---|---|
+| proprio | 100 Hz | 56 | hand q, qd, target (16 each) + mount q, target (4 each) |
+| tactile | 100 Hz | 4 × 16 × 3 | normal, shear, shear per taxel; mean over 10 ms |
+| imu | 250 Hz | 5 × 6 | acc (incl. gravity) + gyro, fingertips + palm; mean over 4 ms |
+| privileged | 100 Hz | 13 | object pose rel. palm, object velocity (upper-bound model only) |
+| camera | 30 Hz | 96×96 RGB JPEG | rendered until end of lift |
+
+~0.6 MB and ~10 s CPU per episode (rendering dominates) → 3000 episodes ≈ 1.8 GB, ~70 min on 7 cores.
+
+**Consequence for training:** many failures already happen *during* the lift (object visibly drops,
+tactile goes to zero). Input windows that include the full lift make prediction trivial for these.
+Main setting: input up to **lift start** (= after grasp closure), plus an early-prediction curve over
+cut-off times (grasp → lift end). This matches the TU Dresden setup (predict from pre-lift data).
