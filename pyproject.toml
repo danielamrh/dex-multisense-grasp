@@ -7,10 +7,13 @@ dependencies = [
   "numpy",
   "torch",
   "h5py",
+  "pandas",
+  "pillow",
+  "matplotlib",
 ]
 
 [project.optional-dependencies]
-sim = ["mujoco>=3.0", "gymnasium"]
+sim = ["mujoco>=4.1"]
 dev = ["pytest", "ruff"]
 
 [build-system]
