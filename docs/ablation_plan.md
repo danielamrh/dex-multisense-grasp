@@ -140,3 +140,14 @@ already reaches AUROC ~0.89 → joint angles after closure carry a lot of grip i
 
 Compute estimate (CPU, 2100 train episodes): non-vision variants ~20 s/epoch → ~10 min per run;
 vision variants ~2.5 min/epoch → ~1.5 h per run → vision runs better on Kaggle GPU.
+
+## Dataset `data/sim_a/v1` (generated 2026-12-03)
+
+3000 episodes, complete, 1.75 GB, 74 min on 7 workers. **51.3 % stable** (box 59.9 %, cylinder 42.6 %),
+0 hand-table contacts, 156 camera frames per episode, identical phase timing (lift start 3.7 s).
+
+- 92 % of failures have already dropped (< 5 cm rise) by the end of the lift → confirms that the main
+  setting must cut off at lift start.
+- Fingertip contact just before lift start (sample of 400): 27 % of failures have **no** fingertip in
+  contact (missed grasp → easy), 73 % do (hard cases). Some stable grasps hold with only 0–1 fingertips,
+  i.e. via the phalanges, which have no taxels yet → a reason to add phalanx/palm taxels later.
