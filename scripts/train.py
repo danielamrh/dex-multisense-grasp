@@ -35,16 +35,21 @@ def make_ds(a, v, split, train):
                            noise=NoiseConfig(enabled=not a.no_noise), train=train, seed=a.seed)
 
 
+def to_dev(x, dev):
+    return {k: v.to(dev, non_blocking=True) for k, v in x.items()}
+
+
 @torch.no_grad()
 def predict(model, loader, present_mods=None):
     model.eval()
+    dev = next(model.parameters()).device
     ps, ys = [], []
     for x, y in loader:
         present = None
         if present_mods is not None:
             B = y.shape[0]
-            present = {m: torch.full((B,), m in present_mods, dtype=torch.bool) for m in model.mods}
-        ps.append(torch.sigmoid(model(x, present)).numpy()); ys.append(y.numpy())
+            present = {m: torch.full((B,), m in present_mods, dtype=torch.bool, device=dev) for m in model.mods}
+        ps.append(torch.sigmoid(model(to_dev(x, dev), present)).float().cpu().numpy()); ys.append(y.numpy())
     return np.concatenate(ps), np.concatenate(ys)
 
 
@@ -68,6 +73,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--device", default="auto", help="auto | cpu | cuda")
     ap.add_argument("--no-noise", action="store_true")
     ap.add_argument("--tag", default="v1")
     ap.add_argument("--out", type=Path, default=Path("outputs/runs"))
@@ -75,6 +81,8 @@ def main() -> None:
 
     torch.manual_seed(a.seed); np.random.seed(a.seed)
     torch.set_num_threads(a.threads)
+    dev = torch.device("cuda" if a.device == "auto" and torch.cuda.is_available() else
+                       ("cpu" if a.device == "auto" else a.device))
     v = variants.get(a.variant)
     run = a.out / a.tag / a.variant / f"cut{a.cutoff:.2f}" / f"seed{a.seed}"
     run.mkdir(parents=True, exist_ok=True)
@@ -84,23 +92,24 @@ def main() -> None:
     for ds in (tr, va, te):
         ds.set_stats(stats)
     dl = lambda ds, sh: DataLoader(ds, batch_size=a.bs, shuffle=sh, num_workers=a.workers,
-                                   persistent_workers=a.workers > 0)
+                                   persistent_workers=a.workers > 0, pin_memory=dev.type == "cuda")
     ltr, lva, lte = dl(tr, True), dl(va, False), dl(te, False)
 
     pdim = 56 if v["proprio_targets"] else 36
     model = FusionModel(v["modalities"], proprio_dim=pdim, tactile_channels=v["tactile_channels"],
-                        modality_dropout=v["modality_dropout"])
+                        modality_dropout=v["modality_dropout"]).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     lossf = nn.BCEWithLogitsLoss()
     nparam = sum(p.numel() for p in model.parameters())
-    print(f"{a.variant} cut={a.cutoff} seed={a.seed}: train {len(tr)} val {len(va)} test {len(te)}, params {nparam}")
+    print(f"{a.variant} cut={a.cutoff} seed={a.seed} [{dev}]: train {len(tr)} val {len(va)} test {len(te)}, params {nparam}")
 
     best, best_ep, log = -1.0, -1, []
     t0 = time.time()
     for ep in range(a.epochs):
         model.train(); tl = 0.0
         for x, y in ltr:
+            x, y = to_dev(x, dev), y.to(dev)
             loss = lossf(model(x), y)
             opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
             tl += loss.item() * len(y)
@@ -115,9 +124,9 @@ def main() -> None:
         elif ep - best_ep >= a.patience:
             break
 
-    model.load_state_dict(torch.load(run / "model.pt", weights_only=False)["model"])
+    model.load_state_dict(torch.load(run / "model.pt", map_location=dev, weights_only=False)["model"])
     res = {"variant": a.variant, "seed": a.seed, "cutoff": a.cutoff, "window": a.window, "best_epoch": best_ep,
-           "params": nparam, "noise": not a.no_noise, "val": metrics(*predict(model, lva)),
+           "params": nparam, "device": str(dev), "noise": not a.no_noise, "val": metrics(*predict(model, lva)),
            "test": metrics(*predict(model, lte)), "train_time_s": time.time() - t0}
     # per-shape test accuracy (shape is a known confound)
     meta = pd.read_csv(a.cache / "meta.csv")

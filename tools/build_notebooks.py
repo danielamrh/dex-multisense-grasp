@@ -1,0 +1,133 @@
+"""Generate the Kaggle notebooks in notebooks/ (this file is the source of truth for their cells).
+
+    python tools/build_notebooks.py
+"""
+
+import json
+from pathlib import Path
+
+NB_DIR = Path(__file__).resolve().parent.parent / "notebooks"
+GH = "danielamrh/dex-multisense-grasp"
+
+
+def md(src):
+    return {"cell_type": "markdown", "metadata": {}, "source": src.strip("\n").splitlines(keepends=True)}
+
+
+def code(src):
+    return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [],
+            "source": src.strip("\n").splitlines(keepends=True)}
+
+
+VISION_ABLATION = [
+    md(f"""
+# Experiment A · vision variants on Kaggle GPU
+
+Trains the camera variants of the sensor ablation (grasp-stability prediction in simulation) — the
+non-vision variants run on the local CPU. Code: [github.com/{GH}](https://github.com/{GH}).
+
+**Before running**
+1. Upload the training cache `data/sim_a/v1/cache/` (9 files, ~1.9 GB) as a private Kaggle dataset
+   (e.g. named `dexsense-sim-a-v1-cache`) and attach it via *Add Input*.
+2. *Settings → Accelerator → GPU T4 (or P100)*, *Internet → on* (for `git clone`).
+3. Optional resume: attach the output of an earlier run of this notebook as an input and set
+   `RESUME_FROM` — finished runs (with `metrics.json`) are skipped.
+4. *Save Version → Save & Run All* (runs in the background, up to 12 h). Results end up in this
+   version's output: `runs/v1/<variant>/cut0.00/seed<s>/` and `runs_vision.zip`.
+
+Bring results home: download `runs_vision.zip`, unzip into `outputs/runs/` locally, then
+`python scripts/run_ablation.py --summary-only`.
+"""),
+    md("## 0 · Environment check"),
+    code("""
+import subprocess, shutil, sys
+print(sys.version)
+if shutil.which("nvidia-smi"):
+    print(subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                         capture_output=True, text=True).stdout)
+else:
+    print("⚠ No GPU: Settings -> Accelerator -> GPU. If none is offered, the weekly GPU quota may be used up.")
+import torch; print("torch", torch.__version__, "cuda", torch.cuda.is_available())
+"""),
+    md("## 1 · Config"),
+    code("""
+VARIANTS = ["vision", "vision_imu", "vision_tactile", "all"]   # + "all_dropout" optional
+SEEDS = [0, 1, 2]
+CUTOFF = 0.0              # seconds after lift start (main setting)
+EPOCHS = 40
+WORKERS = 3               # DataLoader workers (Kaggle has 4 CPUs)
+RUN_TIMING_TEST = True    # 1 epoch of "all" first, prints the time estimate
+RESUME_FROM = None        # e.g. "/kaggle/input/<earlier-notebook-output>/runs"
+TAG = "v1"
+"""),
+    md("## 2 · Code + data"),
+    code(f"""
+import os, glob, shutil
+WORK = "/kaggle/working"
+REPO_DIR = "/tmp/dex-multisense-grasp"
+if not os.path.exists(REPO_DIR):
+    !git clone -q https://github.com/{GH}.git {{REPO_DIR}}
+else:
+    !git -C {{REPO_DIR}} pull -q
+!git -C {{REPO_DIR}} log --oneline -1
+!pip install -q -e {{REPO_DIR}} --no-deps
+%cd {{REPO_DIR}}
+
+# find the attached cache (the folder that contains split.json) and copy it to fast local disk
+hits = glob.glob("/kaggle/input/**/split.json", recursive=True)
+assert hits, "cache dataset not attached (no split.json under /kaggle/input)"
+SRC = os.path.dirname(hits[0])
+CACHE = "/tmp/cache"
+if not os.path.exists(f"{{CACHE}}/split.json"):
+    shutil.copytree(SRC, CACHE)
+print("cache:", SRC, "->", CACHE, sorted(os.listdir(CACHE)))
+
+RUNS = f"{{WORK}}/runs"
+if RESUME_FROM and os.path.isdir(RESUME_FROM):
+    shutil.copytree(RESUME_FROM, RUNS, dirs_exist_ok=True)
+    print("resumed:", len(glob.glob(f"{{RUNS}}/**/metrics.json", recursive=True)), "finished runs")
+"""),
+    md("## 3 · Timing test (optional)"),
+    code("""
+import subprocess, sys
+
+def sh(args):
+    \"\"\"Run a command, stream its output live, fail loudly.\"\"\"
+    args = [str(a) for a in args]
+    print(">>", " ".join(args), flush=True)
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    if p.wait() != 0:
+        raise RuntimeError(f"exit code {p.returncode}")
+
+TRAIN_ARGS = ["--device", "cuda", "--workers", WORKERS, "--threads", 2, "--epochs", EPOCHS]
+if RUN_TIMING_TEST:
+    sh([sys.executable, "scripts/train.py", "--cache", CACHE, "--variant", "all", "--epochs", 1, "--device", "cuda",
+        "--workers", WORKERS, "--threads", 2, "--tag", "timing", "--out", "/tmp/runs_timing"])
+    print("total ≈ epoch time x ~25 epochs (early stopping) x", len(VARIANTS) * len(SEEDS), "runs")
+"""),
+    md("## 4 · Train all vision variants × seeds"),
+    code("""
+sh([sys.executable, "scripts/run_ablation.py", "--cache", CACHE, "--variants", *VARIANTS,
+    "--seeds", *SEEDS, "--cutoff", CUTOFF, "--tag", TAG, "--out", RUNS, "--", *TRAIN_ARGS])
+"""),
+    md("## 5 · Package results"),
+    code("""
+shutil.make_archive(f"{WORK}/runs_vision", "zip", WORK, "runs")
+import pandas as pd
+print(pd.read_csv(f"{RUNS}/{TAG}/summary.csv").to_string(index=False))
+"""),
+]
+
+
+def write(name, cells):
+    nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                                       "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
+    NB_DIR.mkdir(exist_ok=True)
+    (NB_DIR / f"{name}.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("wrote", NB_DIR / f"{name}.ipynb")
+
+
+if __name__ == "__main__":
+    write("kaggle_vision_ablation", VISION_ABLATION)
