@@ -171,3 +171,43 @@ Local CPU runs only the non-vision variants (`outputs/ablation_v1_local.log`). T
    If a session dies: attach the old output as input, set `RESUME_FROM`, run again (finished runs skipped).
 
 `scripts/train.py` takes `--device auto|cpu|cuda` (auto = CUDA if available).
+
+## Results 1 — non-vision variants at cut-off 0 (lift start), 2026-12-07
+
+3 seeds each, test set 452 episodes (`outputs/runs/v1/summary.csv`):
+
+| variant | AUROC | acc | best epoch |
+|---|---|---|---|
+| proprio | **0.930 ± 0.006** | 0.853 ± 0.008 | 23 |
+| + imu | 0.924 ± 0.013 | 0.853 ± 0.015 | 15 |
+| + tactile | 0.919 ± 0.005 | 0.831 ± 0.012 | 6 |
+| + tactile + imu | 0.916 ± 0.006 | 0.828 ± 0.013 | 4 |
+| + privileged (object pose + velocity) | 0.927 ± 0.009 | 0.846 ± 0.009 | 17 |
+
+**Reading:** at lift start the task is saturated by proprioception — even the privileged "upper bound"
+is not better. Check with an oracle (gradient boosting on the *true sampled parameters*, same split):
+
+| oracle input | test AUROC |
+|---|---|
+| all parameters incl. mass + friction | 0.926 |
+| all except mass + friction | 0.842 |
+| only shape + mass + friction | 0.668 |
+
+→ Proprio after finger closure already encodes the grasp geometry as well as the true parameters do.
+The remaining ~7 % AUROC is not observable before the load acts (mass/friction only matter once the
+object is lifted) plus contact stochasticity. **No sensor can add information at cut-off 0** — the
+ablation at lift start is uninformative by construction. Tactile variants also overfit early
+(best epoch 2–6: 192 inputs/step on 2100 episodes).
+
+**When do failures start to slip?** (object displacement relative to the palm after lift start)
+
+| threshold | median onset (failures) | 10–90 % | stable grasps exceeding it |
+|---|---|---|---|
+| 5 mm | 0.14 s | 0.08–0.16 s | 67 % |
+| 10 mm | 0.21 s | 0.13–0.25 s | 34 % |
+| 30 mm | 0.51 s | 0.28–0.56 s | 2 % |
+
+→ The informative window is the **first ~0.1–0.3 s of the lift**: the load is on the fingers (tactile
+shear, IMU, joint deflection change) but the object has not visibly dropped yet. Planned next:
+early-prediction sweep at cut-offs 0.05 / 0.1 / 0.15 / 0.2 / 0.3 s, where force-sensitive modalities
+can actually differ from proprio and vision.
