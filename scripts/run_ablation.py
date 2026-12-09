@@ -3,7 +3,9 @@
 Usage:
     python scripts/run_ablation.py --cache data/sim_a/v1/cache                       # MAIN variants, 3 seeds
     python scripts/run_ablation.py --cache ... --variants proprio tactile imu --seeds 0
+    python scripts/run_ablation.py --cache ... --cutoffs 0.1 0.2 0.3       # early-prediction sweep
     python scripts/run_ablation.py --summary-only
+Order: seed -> cut-off -> variant, so seed 0 is complete for every cut-off first.
 Extra args after `--` go to train.py, e.g. `-- --threads 6`.
 """
 
@@ -45,21 +47,22 @@ def main() -> None:
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--variants", nargs="+", default=variants.MAIN)
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    ap.add_argument("--cutoff", type=float, default=0.0)
+    ap.add_argument("--cutoffs", nargs="+", type=float, default=[0.0], help="seconds after lift start")
     ap.add_argument("--tag", default="v1")
     ap.add_argument("--out", type=Path, default=Path("outputs/runs"))
     ap.add_argument("--summary-only", action="store_true")
     a = ap.parse_args(argv)
     root = a.out / a.tag
     if not a.summary_only:
-        for v in a.variants:
-            for s in a.seeds:
-                if (root / v / f"cut{a.cutoff:.2f}" / f"seed{s}" / "metrics.json").exists():
-                    continue
-                cmd = [sys.executable, "scripts/train.py", "--cache", str(a.cache), "--variant", v, "--seed", str(s),
-                       "--cutoff", str(a.cutoff), "--tag", a.tag, "--out", str(a.out), *extra]
-                print(">>", " ".join(cmd), flush=True)
-                subprocess.run(cmd, check=True)
+        for s in a.seeds:
+            for c in a.cutoffs:
+                for v in a.variants:
+                    if (root / v / f"cut{c:.2f}" / f"seed{s}" / "metrics.json").exists():
+                        continue
+                    cmd = [sys.executable, "scripts/train.py", "--cache", str(a.cache), "--variant", v,
+                           "--seed", str(s), "--cutoff", str(c), "--tag", a.tag, "--out", str(a.out), *extra]
+                    print(">>", " ".join(cmd), flush=True)
+                    subprocess.run(cmd, check=True)
     df = summarize(root)
     if len(df):
         root.mkdir(parents=True, exist_ok=True)

@@ -23,8 +23,10 @@ VISION_ABLATION = [
     md(f"""
 # Experiment A · vision variants on Kaggle GPU
 
-Trains the camera variants of the sensor ablation (grasp-stability prediction in simulation) — the
-non-vision variants run on the local CPU. Code: [github.com/{GH}](https://github.com/{GH}).
+Trains the camera variants of the sensor ablation (grasp-stability prediction in simulation) over
+several prediction cut-offs (seconds after lift start) — the non-vision variants run on the local CPU.
+Order: seed → cut-off → variant, so seed 0 is complete for all cut-offs first; a session that dies
+early still leaves a full first curve. Code: [github.com/{GH}](https://github.com/{GH}).
 
 **Before running**
 1. Upload the training cache `data/sim_a/v1/cache/` (9 files, ~1.9 GB) as a private Kaggle dataset
@@ -33,7 +35,7 @@ non-vision variants run on the local CPU. Code: [github.com/{GH}](https://github
 3. Optional resume: attach the output of an earlier run of this notebook as an input and set
    `RESUME_FROM` — finished runs (with `metrics.json`) are skipped.
 4. *Save Version → Save & Run All* (runs in the background, up to 12 h). Results end up in this
-   version's output: `runs/v1/<variant>/cut0.00/seed<s>/` and `runs_vision.zip`.
+   version's output: `runs/v1/<variant>/cut<c>/seed<s>/` and `runs_vision.zip`.
 
 Bring results home: download `runs_vision.zip`, unzip into `outputs/runs/` locally, then
 `python scripts/run_ablation.py --summary-only`.
@@ -53,7 +55,9 @@ import torch; print("torch", torch.__version__, "cuda", torch.cuda.is_available(
     code("""
 VARIANTS = ["vision", "vision_imu", "vision_tactile", "all"]   # + "all_dropout" optional
 SEEDS = [0, 1, 2]
-CUTOFF = 0.0              # seconds after lift start (main setting)
+# cut-offs in seconds after lift start. 0.0 = lift start (saturated by proprio, see docs/ablation_plan.md);
+# failures slip 5 mm at ~0.14 s and 10 mm at ~0.21 s -> the informative window is 0.05-0.3 s.
+CUTOFFS = [0.1, 0.2, 0.0, 0.05, 0.15, 0.3]   # most informative first
 EPOCHS = 40
 WORKERS = 3               # DataLoader workers (Kaggle has 4 CPUs)
 RUN_TIMING_TEST = True    # 1 epoch of "all" first, prints the time estimate
@@ -105,12 +109,12 @@ TRAIN_ARGS = ["--device", "cuda", "--workers", WORKERS, "--threads", 2, "--epoch
 if RUN_TIMING_TEST:
     sh([sys.executable, "scripts/train.py", "--cache", CACHE, "--variant", "all", "--epochs", 1, "--device", "cuda",
         "--workers", WORKERS, "--threads", 2, "--tag", "timing", "--out", "/tmp/runs_timing"])
-    print("total ≈ epoch time x ~25 epochs (early stopping) x", len(VARIANTS) * len(SEEDS), "runs")
+    print("total ≈ epoch time x ~20 epochs (early stopping) x", len(VARIANTS) * len(SEEDS) * len(CUTOFFS), "runs")
 """),
     md("## 4 · Train all vision variants × seeds"),
     code("""
 sh([sys.executable, "scripts/run_ablation.py", "--cache", CACHE, "--variants", *VARIANTS,
-    "--seeds", *SEEDS, "--cutoff", CUTOFF, "--tag", TAG, "--out", RUNS, "--", *TRAIN_ARGS])
+    "--seeds", *SEEDS, "--cutoffs", *CUTOFFS, "--tag", TAG, "--out", RUNS, "--", *TRAIN_ARGS])
 """),
     md("## 5 · Package results"),
     code("""
