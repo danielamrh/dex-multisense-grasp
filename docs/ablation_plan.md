@@ -211,3 +211,50 @@ ablation at lift start is uninformative by construction. Tactile variants also o
 shear, IMU, joint deflection change) but the object has not visibly dropped yet. Planned next:
 early-prediction sweep at cut-offs 0.05 / 0.1 / 0.15 / 0.2 / 0.3 s, where force-sensitive modalities
 can actually differ from proprio and vision.
+
+## Results 2 — cut-off sweep, non-vision variants, 2026-12-09
+
+90 runs (5 variants × 6 cut-offs × 3 seeds), 2 s window ending at the cut-off, test set 452 episodes.
+Raw: `outputs/runs/v1/sweep_all.csv`; figure: `docs/fig_cutoff_sweep_v1.png`.
+
+![cut-off sweep](fig_cutoff_sweep_v1.png)
+
+Test AUROC (mean of 3 seeds; std 0.001–0.008, larger at 0–0.05 s):
+
+| variant | 0.00 | 0.05 | 0.10 | 0.15 | 0.20 | 0.30 |
+|---|---|---|---|---|---|---|
+| proprio | 0.930 | 0.923 | 0.924 | 0.930 | 0.944 | 0.956 |
+| imu | 0.924 | 0.909 | 0.919 | 0.925 | 0.946 | 0.953 |
+| tactile | 0.919 | 0.919 | 0.927 | **0.940** | 0.951 | 0.958 |
+| tactile_imu | 0.916 | 0.917 | 0.926 | 0.933 | **0.958** | **0.962** |
+| privileged (true object state) | 0.927 | 0.934 | 0.950 | 0.963 | 0.972 | 0.977 |
+
+Gain over proprio, paired by seed (mean, min..max over 3 seeds):
+
+| variant | 0.10 | 0.15 | 0.20 | 0.30 |
+|---|---|---|---|---|
+| tactile | +0.002 (0.000..+0.006) | **+0.010 (+0.008..+0.014)** | +0.008 (+0.002..+0.014) | +0.002 |
+| tactile_imu | +0.001 | +0.004 | **+0.015 (+0.007..+0.021)** | +0.006 |
+| imu | −0.005 | −0.005 | +0.002 | −0.003 |
+| privileged | +0.026 | +0.033 | +0.029 | +0.021 |
+
+Findings:
+- **The informative window is real.** The privileged ceiling separates from proprio from 0.05 s on and
+  the gap is largest at 0.15 s (+0.033) — exactly where failures start to slip (5 mm median 0.14 s).
+- **Tactile helps only inside that window**: +0.010 at 0.15 s and +0.008 at 0.20 s, positive for all
+  3 seeds; before 0.1 s it is slightly worse than proprio (overfitting, no signal yet), at 0.3 s the
+  object has moved enough that proprio catches up. Tactile closes about 1/3 of the gap to privileged.
+- **IMU alone adds nothing** over proprio at any cut-off; combined with tactile it gives the best
+  value at 0.2 s (+0.015) — fingertip acceleration appears useful only together with contact location.
+- Effects are small (≤ 0.015 AUROC) because proprio is a strong baseline in simulation: joint
+  deflection under load is itself a force measurement (finger_kp = 1.0 position actuators).
+- Overfitting persists: tactile models stop at epoch 4–6 (proprio 13–22), so the tactile numbers are
+  likely a lower bound.
+
+Next:
+1. Vision variants on Kaggle at the same cut-offs (notebook ready, `CUTOFFS` list) — does vision see
+   the slip before tactile does?
+2. Regularize the tactile encoder (taxel dropout, weight decay, smaller per-finger MLP) and repeat at
+   0.15 / 0.2 s — expected to widen the gap.
+3. Make proprio less of a force sensor (stiffer fingers, or drop commanded targets) to test whether the
+   tactile gain grows when joint deflection carries less load information.
