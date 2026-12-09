@@ -26,18 +26,44 @@ class ProprioEnc(nn.Module):
 
 
 class TactileEnc(nn.Module):
-    """Shared per-finger MLP over the 4x4 taxel grid, then mix the 4 fingers."""
+    """Per-finger encoder over the 4x4 taxel grid, then mix the 4 fingers.
 
-    def __init__(self, channels: int):
+    kind "mlp":  shared per-finger MLP on the flattened grid (default, 16*C inputs per finger).
+    kind "pool": PointNet-style - a tiny MLP per taxel (channels + grid coordinates), mean+max pooled
+                 per finger; few parameters and invariant to which taxel is touched.
+    Regularization (training only): `taxel_drop` zeroes single taxels, `finger_drop` whole fingers
+    (one mask per sample, constant over time), `token_drop` is dropout on the output token.
+    """
+
+    def __init__(self, channels: int, kind: str = "mlp", hidden: int = 64, taxel_drop: float = 0.0,
+                 finger_drop: float = 0.0, token_drop: float = 0.0):
         super().__init__()
-        self.finger = nn.Sequential(nn.Linear(16 * channels, 64), nn.GELU(), nn.Linear(64, 32))
+        self.kind, self.taxel_drop, self.finger_drop = kind, taxel_drop, finger_drop
+        if kind == "mlp":
+            self.finger = nn.Sequential(nn.Linear(16 * channels, hidden), nn.GELU(), nn.Linear(hidden, 32))
+        elif kind == "pool":
+            g = torch.linspace(-1, 1, 4)
+            self.register_buffer("coords", torch.stack(torch.meshgrid(g, g, indexing="ij"), -1).view(16, 2))
+            self.taxel = nn.Sequential(nn.Linear(channels + 2, hidden), nn.GELU(), nn.Linear(hidden, 16))
+            self.finger = nn.Sequential(nn.Linear(32, 32), nn.GELU(), nn.Linear(32, 32))
+        else:
+            raise ValueError(kind)
         self.finger_emb = nn.Parameter(torch.zeros(4, 32))
-        self.mix = nn.Sequential(nn.Linear(4 * 32, D), nn.GELU(), nn.Linear(D, D))
+        self.mix = nn.Sequential(nn.Linear(4 * 32, D), nn.GELU(), nn.Linear(D, D), nn.Dropout(token_drop))
 
-    def forward(self, x):            # (B, T, 4, 16, C)
-        B, T = x.shape[:2]
-        f = self.finger(x.flatten(3)) + self.finger_emb      # (B, T, 4, 32)
-        return self.mix(f.flatten(2))
+    def forward(self, x):            # (B, T, 4, 16, C), normalized
+        B = x.shape[0]
+        if self.training and (self.taxel_drop > 0 or self.finger_drop > 0):
+            keep = torch.rand(B, 1, 4, 16, 1, device=x.device) >= self.taxel_drop
+            keep &= torch.rand(B, 1, 4, 1, 1, device=x.device) >= self.finger_drop
+            x = x * keep
+        if self.kind == "mlp":
+            f = self.finger(x.flatten(3))                                     # (B, T, 4, 32)
+        else:
+            c = self.coords.expand(*x.shape[:3], 16, 2)
+            t = self.taxel(torch.cat([x, c], -1))                             # (B, T, 4, 16, 16)
+            f = self.finger(torch.cat([t.mean(3), t.amax(3)], -1))
+        return self.mix((f + self.finger_emb).flatten(2))
 
 
 class ImuEnc(nn.Module):
@@ -71,12 +97,12 @@ class VisionEnc(nn.Module):
 
 class FusionModel(nn.Module):
     def __init__(self, modalities: tuple[str, ...], proprio_dim: int = 56, tactile_channels: int = 3,
-                 modality_dropout: float = 0.0):
+                 modality_dropout: float = 0.0, tactile: dict | None = None):
         super().__init__()
         self.mods = tuple(modalities)
         self.p_drop = modality_dropout
         enc = {"proprio": lambda: ProprioEnc(proprio_dim), "privileged": lambda: ProprioEnc(13),
-               "tactile": lambda: TactileEnc(tactile_channels), "imu": lambda: ImuEnc(),
+               "tactile": lambda: TactileEnc(tactile_channels, **(tactile or {})), "imu": lambda: ImuEnc(),
                "vision": lambda: VisionEnc()}
         self.enc = nn.ModuleDict({m: enc[m]() for m in self.mods})
         self.missing = nn.ParameterDict({m: nn.Parameter(torch.zeros(D)) for m in self.mods})

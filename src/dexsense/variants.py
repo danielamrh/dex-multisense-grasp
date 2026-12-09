@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+# tactile encoder settings (kwargs of models.fusion.TactileEnc)
+REG = {"kind": "mlp", "hidden": 32, "taxel_drop": 0.2, "finger_drop": 0.1, "token_drop": 0.2}
+POOL = {"kind": "pool", "hidden": 32, "taxel_drop": 0.1, "finger_drop": 0.1, "token_drop": 0.1}
+
 VARIANTS: dict[str, dict] = {
     "proprio":               {"modalities": ("proprio",)},
     "vision":                {"modalities": ("proprio", "vision")},
@@ -17,6 +21,11 @@ VARIANTS: dict[str, dict] = {
     "all_tactile_normal":    {"modalities": ("proprio", "vision", "imu", "tactile"), "tactile_channels": 1},
     "proprio_no_target":     {"modalities": ("proprio",), "proprio_targets": False},
     "tactile_no_target":     {"modalities": ("proprio", "tactile"), "proprio_targets": False},
+    # tactile regularization (tactile variants overfit: best epoch 2-6, see Results 1/2)
+    "tactile_reg":           {"modalities": ("proprio", "tactile"), "tactile": REG, "weight_decay": 1e-2},
+    "tactile_pool":          {"modalities": ("proprio", "tactile"), "tactile": POOL, "weight_decay": 1e-2},
+    "tactile_imu_reg":       {"modalities": ("proprio", "tactile", "imu"), "tactile": REG, "weight_decay": 1e-2},
+    "tactile_imu_pool":      {"modalities": ("proprio", "tactile", "imu"), "tactile": POOL, "weight_decay": 1e-2},
     # one model for all subsets
     "all_dropout":           {"modalities": ("proprio", "vision", "imu", "tactile"), "modality_dropout": 0.3},
 }
@@ -25,6 +34,7 @@ MAIN = ["proprio", "vision", "imu", "tactile", "vision_imu", "vision_tactile", "
 
 
 def get(name: str) -> dict:
-    v = {"tactile_channels": 3, "proprio_targets": True, "modality_dropout": 0.0, **VARIANTS[name]}
+    v = {"tactile_channels": 3, "proprio_targets": True, "modality_dropout": 0.0, "tactile": None,
+         "weight_decay": 1e-4, **VARIANTS[name]}
     v["name"] = name
     return v
