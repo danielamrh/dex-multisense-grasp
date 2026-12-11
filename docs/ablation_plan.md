@@ -290,3 +290,26 @@ Paired bootstrap over the test episodes (1000 resamples, seed-averaged AUROC), d
   only variant whose CI excludes zero at both cut-offs, but CIs are uncorrected for 8 tactile comparisons and
   the validation gain is smaller (+0.004..+0.006).
 - The privileged gap is clear, so there is information left that the sensors/models do not exploit.
+
+## Results 4 — vision variants (Kaggle), 2026-12-11 — **INVALID as a test of vision, see below**
+
+72 runs (4 variants × 6 cut-offs × 3 seeds). Test AUROC (3-seed mean):
+
+| variant | 0.00 | 0.05 | 0.10 | 0.15 | 0.20 | 0.30 |
+|---|---|---|---|---|---|---|
+| proprio (ref.) | 0.930 | 0.923 | 0.924 | 0.930 | 0.944 | 0.956 |
+| vision | 0.928 | 0.915 | 0.918 | 0.926 | 0.936 | 0.955 |
+| vision_imu | 0.917 | 0.917 | 0.915 | 0.921 | 0.943 | 0.951 |
+| vision_tactile | 0.924 | 0.918 | 0.917 | 0.936 | 0.951 | 0.961 |
+| all | 0.926 | 0.924 | 0.922 | 0.930 | 0.954 | 0.963 |
+
+**Bug: the newest camera frame is too old.** `SimGraspDataset` takes the 10 Hz frames of the window and keeps
+every second one with `[::2]`, which drops the newest frame. Newest frame relative to lift start:
+
+| cut-off | 0.00 | 0.05 | 0.10 | 0.15 | 0.20 | 0.30 |
+|---|---|---|---|---|---|---|
+| newest frame used | −0.2 s | −0.2 s | −0.1 s | 0.0 s | 0.0 s | +0.1 s |
+
+So up to 0.2 s vision never saw the lift, while the other sensors run up to the cut-off. These runs only show that
+images from *before* the lift add nothing over proprio; they say nothing about whether vision sees slip.
+Non-vision results are unaffected. Fix: keep 30 Hz frames around the lift, newest frame <= cut-off, rerun.
