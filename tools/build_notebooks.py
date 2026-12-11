@@ -37,7 +37,7 @@ early still leaves a full first curve. Code: [github.com/{GH}](https://github.co
 4. *Save Version → Save & Run All* (runs in the background, up to 12 h). Results end up in this
    version's output: `runs/v1/<variant>/cut<c>/seed<s>/` and `runs_vision.zip`.
 
-Bring results home: download `runs_vision.zip`, unzip into `outputs/runs/` locally, then
+Bring results home: download `runs_vision.zip`, unzip into `outputs/` locally (the zip contains `runs/`), then
 `python scripts/run_ablation.py --summary-only`.
 """),
     md("## 0 · Environment check"),
@@ -57,10 +57,10 @@ VARIANTS = ["vision", "vision_imu", "vision_tactile", "all"]   # + "all_dropout"
 SEEDS = [0, 1, 2]
 # cut-offs in seconds after lift start. 0.0 = lift start (saturated by proprio, see docs/ablation_plan.md);
 # failures slip 5 mm at ~0.14 s and 10 mm at ~0.21 s -> the informative window is 0.05-0.3 s.
-CUTOFFS = [0.1, 0.2, 0.0, 0.05, 0.15, 0.3]   # most informative first
+CUTOFFS = [0.15, 0.2, 0.1, 0.05, 0.3]   # 0.0 is done (Kaggle version 1); most informative first
 EPOCHS = 40
 WORKERS = 3               # DataLoader workers (Kaggle has 4 CPUs)
-RUN_TIMING_TEST = True    # 1 epoch of "all" first, prints the time estimate
+RUN_TIMING_TEST = False   # 1 epoch of "all" first, prints the time estimate
 RESUME_FROM = None        # e.g. "/kaggle/input/<earlier-notebook-output>/runs"
 TAG = "v1"
 """),
