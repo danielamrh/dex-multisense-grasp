@@ -97,7 +97,8 @@ def main() -> None:
 
     pdim = 56 if v["proprio_targets"] else 36
     model = FusionModel(v["modalities"], proprio_dim=pdim, tactile_channels=v["tactile_channels"],
-                        modality_dropout=v["modality_dropout"], tactile=v["tactile"]).to(dev)
+                        modality_dropout=v["modality_dropout"], tactile=v["tactile"],
+                        vision_index=tr.vision_index).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=v["weight_decay"])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     lossf = nn.BCEWithLogitsLoss()

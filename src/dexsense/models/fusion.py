@@ -79,11 +79,11 @@ class ImuEnc(nn.Module):
 
 
 class VisionEnc(nn.Module):
-    """Small CNN per 64x64 frame (5 Hz), repeated to 50 Hz (hold-last)."""
+    """Small CNN per 64x64 frame; `index` (T,) holds the frame shown at every 50 Hz step (hold-last)."""
 
-    def __init__(self, repeat: int = 10):
+    def __init__(self, index):
         super().__init__()
-        self.repeat = repeat
+        self.register_buffer("index", torch.as_tensor(index, dtype=torch.long))
         self.cnn = nn.Sequential(
             nn.Conv2d(3, 32, 5, 2, 2), nn.GELU(), nn.Conv2d(32, 64, 3, 2, 1), nn.GELU(),
             nn.Conv2d(64, 64, 3, 2, 1), nn.GELU(), nn.Conv2d(64, 128, 3, 2, 1), nn.GELU(),
@@ -92,18 +92,18 @@ class VisionEnc(nn.Module):
     def forward(self, x):            # (B, F, 3, 64, 64)
         B, Fr = x.shape[:2]
         z = self.cnn(x.flatten(0, 1)).view(B, Fr, D)
-        return z.repeat_interleave(self.repeat, dim=1)
+        return z[:, self.index]
 
 
 class FusionModel(nn.Module):
     def __init__(self, modalities: tuple[str, ...], proprio_dim: int = 56, tactile_channels: int = 3,
-                 modality_dropout: float = 0.0, tactile: dict | None = None):
+                 modality_dropout: float = 0.0, tactile: dict | None = None, vision_index=None):
         super().__init__()
         self.mods = tuple(modalities)
         self.p_drop = modality_dropout
         enc = {"proprio": lambda: ProprioEnc(proprio_dim), "privileged": lambda: ProprioEnc(13),
                "tactile": lambda: TactileEnc(tactile_channels, **(tactile or {})), "imu": lambda: ImuEnc(),
-               "vision": lambda: VisionEnc()}
+               "vision": lambda: VisionEnc(vision_index)}
         self.enc = nn.ModuleDict({m: enc[m]() for m in self.mods})
         self.missing = nn.ParameterDict({m: nn.Parameter(torch.zeros(D)) for m in self.mods})
         n = len(self.mods)

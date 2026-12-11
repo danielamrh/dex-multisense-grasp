@@ -29,13 +29,13 @@ Order: seed → cut-off → variant, so seed 0 is complete for all cut-offs firs
 early still leaves a full first curve. Code: [github.com/{GH}](https://github.com/{GH}).
 
 **Before running**
-1. Upload the training cache `data/sim_a/v1/cache/` (9 files, ~1.9 GB) as a private Kaggle dataset
-   (e.g. named `dexsense-sim-a-v1-cache`) and attach it via *Add Input*.
+1. Attach both private datasets via *Add Input*: the existing training cache (`dexsense-sim-a-v1-cache`) and
+   the new camera frames (`cam_v2.npy` + `cam_times.npy` from `data/sim_a/v1/cache/`).
 2. *Settings → Accelerator → GPU T4 (or P100)*, *Internet → on* (for `git clone`).
 3. Optional resume: attach the output of an earlier run of this notebook as an input and set
    `RESUME_FROM` — finished runs (with `metrics.json`) are skipped.
 4. *Save Version → Save & Run All* (runs in the background, up to 12 h). Results end up in this
-   version's output: `runs/v1/<variant>/cut<c>/seed<s>/` and `runs_vision.zip`.
+   version's output: `runs/v2cam/<variant>/cut<c>/seed<s>/` and `runs_vision.zip`.
 
 Bring results home: download `runs_vision.zip`, unzip into `outputs/` locally (the zip contains `runs/`), then
 `python scripts/run_ablation.py --summary-only`.
@@ -57,12 +57,12 @@ VARIANTS = ["vision", "vision_imu", "vision_tactile", "all"]   # + "all_dropout"
 SEEDS = [0, 1, 2]
 # cut-offs in seconds after lift start. 0.0 = lift start (saturated by proprio, see docs/ablation_plan.md);
 # failures slip 5 mm at ~0.14 s and 10 mm at ~0.21 s -> the informative window is 0.05-0.3 s.
-CUTOFFS = [0.15, 0.2, 0.1, 0.05, 0.3]   # 0.0 is done (Kaggle version 1); most informative first
+CUTOFFS = [0.15, 0.2, 0.1, 0.05, 0.3, 0.0]   # most informative first
 EPOCHS = 40
 WORKERS = 3               # DataLoader workers (Kaggle has 4 CPUs)
 RUN_TIMING_TEST = False   # 1 epoch of "all" first, prints the time estimate
 RESUME_FROM = None        # e.g. "/kaggle/input/<earlier-notebook-output>/runs"
-TAG = "v1"
+TAG = "v2cam"             # v1 vision runs are invalid (camera frames were too old)
 """),
     md("## 2 · Code + data"),
     code(f"""
@@ -83,7 +83,12 @@ assert hits, "cache dataset not attached (no split.json under /kaggle/input)"
 SRC = os.path.dirname(hits[0])
 CACHE = "/tmp/cache"
 if not os.path.exists(f"{{CACHE}}/split.json"):
-    shutil.copytree(SRC, CACHE)
+    shutil.copytree(SRC, CACHE, ignore=shutil.ignore_patterns("cam*.npy"))   # cam.npy is the old, unused one
+cam = glob.glob("/kaggle/input/**/cam_times.npy", recursive=True)
+assert cam, "camera dataset not attached (cam_v2.npy + cam_times.npy)"
+for f in ("cam_v2.npy", "cam_times.npy"):
+    if not os.path.exists(f"{{CACHE}}/{{f}}"):
+        shutil.copy(f"{{os.path.dirname(cam[0])}}/{{f}}", CACHE)
 print("cache:", SRC, "->", CACHE, sorted(os.listdir(CACHE)))
 
 RUNS = f"{{WORK}}/runs"

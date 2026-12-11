@@ -6,7 +6,9 @@ Per sample (W = window seconds, default 2.0):
     tactile    (W*50, 4, 16, C)    C = 1 (normal only, "pressure") or 3 (normal + shear, "magnetic")
     privileged (W*50, 13)
     imu        (W*250, 30)         kept at 250 Hz, the encoder downsamples
-    cam        (W*5, 3, 64, 64)    5 Hz (every 2nd cached 10 Hz frame), float in [0, 1]
+    vision     (F, 3, 64, 64)      sparse history + the last N_DENSE 30 Hz frames, newest one captured at or
+                                   before the cut-off; `vision_index` maps every 50 Hz step to the newest
+                                   frame that exists at the end of that step (hold-last, causal)
     label      float
 """
 
@@ -20,8 +22,9 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from .cache import HZ, PRE
+from .cache import CAM_DENSE, HZ, PRE
 
+N_DENSE = 10                  # newest 30 Hz frames given to the vision encoder (~0.33 s)
 MODALITIES = ("proprio", "vision", "imu", "tactile", "privileged")
 
 
@@ -55,9 +58,20 @@ class SimGraspDataset(Dataset):
         self.train, self.seed = train, seed
         self.labels = np.load(self.cache / "labels.npy")
         self.arr = {}
-        need = {"proprio": "proprio", "tactile": "tactile", "imu": "imu", "privileged": "privileged", "vision": "cam"}
+        need = {"proprio": "proprio", "tactile": "tactile", "imu": "imu", "privileged": "privileged", "vision": "cam_v2"}
         for m in self.mods:
             self.arr[m] = np.load(self.cache / f"{need[m]}.npy", mmap_mode="r")
+        self.vision_index = None
+        if "vision" in self.mods:
+            times = np.load(self.cache / "cam_times.npy")
+            avail = np.where(times <= cutoff + 1e-6)[0]
+            assert cutoff - times[avail[-1]] < 0.04, f"no camera frame close to cut-off {cutoff}"
+            dense = avail[-N_DENSE:]
+            coarse = avail[(times[avail] < times[dense[0]]) & (times[avail] < CAM_DENSE[0])]
+            self.cam_idx = np.concatenate([coarse, dense])
+            self.cam_times = times[self.cam_idx]
+            step_end = cutoff - window + (np.arange(int(round(window * 50))) + 1) / 50
+            self.vision_index = np.clip(np.searchsorted(self.cam_times, step_end + 1e-6, side="right") - 1, 0, None)
         self.stats = None
 
     def __len__(self) -> int:
@@ -98,7 +112,7 @@ class SimGraspDataset(Dataset):
                 u[..., 3:] += rng.normal(0, nz.gyro, u[..., 3:].shape) + rng.normal(0, nz.gyro_bias, (1, 5, 3))
             out["imu"] = u.reshape(u.shape[0], -1)
         if "vision" in self.mods:
-            c = np.asarray(self.arr["vision"][e, self._sl(HZ["cam"])][::2], np.float32) / 255.0   # 5 Hz
+            c = np.asarray(self.arr["vision"][e][self.cam_idx], np.float32) / 255.0
             if nz and self.train and nz.cam_jitter > 0:
                 c = np.clip(c * rng.uniform(1 - nz.cam_jitter, 1 + nz.cam_jitter)
                             + rng.uniform(-nz.cam_jitter, nz.cam_jitter) * 0.5, 0, 1)

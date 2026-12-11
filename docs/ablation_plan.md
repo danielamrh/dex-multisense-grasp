@@ -313,3 +313,12 @@ every second one with `[::2]`, which drops the newest frame. Newest frame relati
 So up to 0.2 s vision never saw the lift, while the other sensors run up to the cut-off. These runs only show that
 images from *before* the lift add nothing over proprio; they say nothing about whether vision sees slip.
 Non-vision results are unaffected. Fix: keep 30 Hz frames around the lift, newest frame <= cut-off, rerun.
+
+### Camera fix (2026-12-11)
+- `cam_v2.npy`: every 30 Hz frame from −0.4 to +0.5 s around the lift plus 0.2 s-spaced history; newest frame given to
+  the model is always <= cut-off and at most ~34 ms old. Encoder frames are placed on the 50 Hz grid causally.
+- Crop instead of downscale: 64×64 crop of the 96×96 frame around the hand. Approx. 6 mm/px instead of 9 mm/px, so
+  10 mm of vertical slip is ~1.4 px instead of ~0.9 px. 5 mm (~0.7 px) stays sub-pixel: a limit of the recorded
+  resolution that must be kept in mind when comparing vision with tactile at <= 0.15 s.
+- Vision is rerun at all cut-offs under tag `v2cam`; non-vision baselines (tag `v1`) are unchanged. Old vision
+  checkpoints (tag `v1`) need the code before this commit.
