@@ -258,3 +258,35 @@ Next:
    0.15 / 0.2 s — expected to widen the gap.
 3. Make proprio less of a force sensor (stiffer fingers, or drop commanded targets) to test whether the
    tactile gain grows when joint deflection carries less load information.
+
+## Results 3 — regularized tactile encoders, 2026-12-11
+
+24 runs (cut-offs 0.15 / 0.20 s, 3 seeds). Test AUROC, mean ± std over seeds (validation AUROC in brackets):
+
+| variant | 0.15 s | 0.20 s |
+|---|---|---|
+| proprio | 0.930 ± 0.004 (0.950) | 0.944 ± 0.001 (0.954) |
+| tactile | 0.940 ± 0.001 (0.950) | 0.951 ± 0.006 (0.956) |
+| tactile_reg | **0.944 ± 0.007 (0.956)** | 0.954 ± 0.004 (0.958) |
+| tactile_pool | 0.934 ± 0.006 (0.952) | 0.946 ± 0.001 (0.956) |
+| tactile_imu | 0.933 ± 0.003 (0.951) | **0.958 ± 0.006** (0.954) |
+| tactile_imu_reg | 0.935 ± 0.004 (0.951) | 0.954 ± 0.005 (0.957) |
+| tactile_imu_pool | 0.931 ± 0.006 (0.944) | 0.944 ± 0.004 (0.953) |
+
+Paired bootstrap over the test episodes (1000 resamples, seed-averaged AUROC), difference to proprio, 95 % CI:
+
+| variant | 0.15 s | 0.20 s |
+|---|---|---|
+| tactile | +0.011 [−0.004, +0.025] | +0.008 [−0.004, +0.020] |
+| tactile_reg | **+0.015 [+0.005, +0.024]** | **+0.011 [+0.002, +0.020]** |
+| tactile_imu | +0.004 [−0.012, +0.019] | **+0.015 [+0.004, +0.026]** |
+| tactile_imu_reg | +0.005 [−0.007, +0.017] | +0.010 [−0.001, +0.022] |
+| privileged | +0.033 [+0.020, +0.048] | +0.029 [+0.017, +0.044] |
+
+- Regularization helps `tactile` slightly (+0.003..+0.004, within seed noise) but not `tactile_imu`; pooling is
+  worse on test in all four comparisons.
+- **Correction to Results 2:** all seeds share one test set, so "positive for all 3 seeds" understated the
+  uncertainty. For plain `tactile` the gain over proprio is not distinguishable from zero. `tactile_reg` is the
+  only variant whose CI excludes zero at both cut-offs, but CIs are uncorrected for 8 tactile comparisons and
+  the validation gain is smaller (+0.004..+0.006).
+- The privileged gap is clear, so there is information left that the sensors/models do not exploit.
