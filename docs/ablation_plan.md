@@ -322,3 +322,42 @@ Non-vision results are unaffected. Fix: keep 30 Hz frames around the lift, newes
   resolution that must be kept in mind when comparing vision with tactile at <= 0.15 s.
 - Vision is rerun at all cut-offs under tag `v2cam`; non-vision baselines (tag `v1`) are unchanged. Old vision
   checkpoints (tag `v1`) need the code before this commit.
+
+## Results 5 — vision with corrected camera (tag `v2cam`), 2026-12-14
+
+72 Kaggle runs; replaces the vision numbers of Results 4. Reproduce with `scripts/compare_variants.py` (paired bootstrap,
+2000 resamples of the 453 test episodes, AUROC averaged over 3 seeds; recomputed predictions match the Kaggle metrics).
+
+| test AUROC | 0.00 | 0.05 | 0.10 | 0.15 | 0.20 | 0.30 |
+|---|---|---|---|---|---|---|
+| proprio | 0.930 | 0.923 | 0.924 | 0.930 | 0.944 | 0.956 |
+| vision | 0.925 | 0.919 | 0.917 | 0.929 | 0.939 | 0.955 |
+| vision_imu | 0.911 | 0.922 | 0.921 | 0.920 | 0.950 | 0.952 |
+| vision_tactile | 0.925 | 0.916 | 0.917 | 0.936 | 0.951 | 0.960 |
+| all | 0.923 | 0.921 | 0.922 | 0.933 | 0.954 | 0.962 |
+| privileged | 0.927 | 0.934 | 0.950 | 0.963 | 0.972 | 0.977 |
+
+![gain over proprio](fig_gain_v2cam.png)
+
+| difference [95 % CI] | 0.15 s | 0.20 s |
+|---|---|---|
+| vision − proprio | −0.001 [−0.005, +0.003] | −0.005 [−0.011, +0.002] |
+| tactile_reg − proprio | **+0.015 [+0.005, +0.024]** | **+0.011 [+0.002, +0.020]** |
+| all − proprio | +0.003 [−0.011, +0.018] | +0.011 [+0.000, +0.022] |
+| vision − tactile | −0.011 [−0.027, +0.003] | **−0.012 [−0.023, −0.002]** |
+| vision − tactile_reg | **−0.015 [−0.025, −0.006]** | **−0.015 [−0.024, −0.007]** |
+| vision_tactile − tactile | −0.004 [−0.010, +0.002] | +0.000 [−0.006, +0.005] |
+| all − tactile_imu | −0.001 [−0.007, +0.006] | −0.004 [−0.009, +0.001] |
+| privileged − all | **+0.030 [+0.016, +0.046]** | **+0.018 [+0.006, +0.032]** |
+
+- This camera setup never beats proprio at any cut-off and adds nothing on top of tactile. Tactile beats it at 0.20 s;
+  regularized tactile at 0.15 and 0.20 s.
+- True object motion (privileged) is worth +0.03 already at 0.10 s. The camera model does not recover it.
+- **Scope of the claim:** this is about *this* vision setup, not vision in general: 5 mm slip is sub-pixel, the hand
+  occludes the object, the CNN is small, trained from scratch on 2100 episodes, and its global average pooling discards
+  position, which is what slip changes. Vision was also not regularized/tuned, while `tactile_reg` was.
+- CIs are not corrected for the many comparisons; `tactile_reg` was designed after seeing Results 2 on the same test
+  set. On validation the tactile_reg gain is only +0.004..+0.006. A fresh test set is needed to confirm it.
+
+Next candidates: (1) confirm on freshly simulated test episodes, (2) position-preserving vision encoder (spatial softmax),
+(3) stiffer fingers so proprio carries less force information.
