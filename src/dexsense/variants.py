@@ -27,6 +27,16 @@ VARIANTS: dict[str, dict] = {
     "tactile_pool":          {"modalities": ("proprio", "tactile"), "tactile": POOL, "weight_decay": 1e-2},
     "tactile_imu_reg":       {"modalities": ("proprio", "tactile", "imu"), "tactile": REG, "weight_decay": 1e-2},
     "tactile_imu_pool":      {"modalities": ("proprio", "tactile", "imu"), "tactile": POOL, "weight_decay": 1e-2},
+    # wrist force/torque; every variant in this block uses the same weight decay (baseline: proprio_reg)
+    "ft_reg":                {"modalities": ("proprio", "ft"), "weight_decay": 1e-2},
+    "tactile_ft_reg":        {"modalities": ("proprio", "tactile", "ft"), "tactile": REG, "weight_decay": 1e-2},
+    # same without commanded targets: proprio = joint pos/vel + mount pos, no tracking error = no implicit force
+    "proprio_nt_reg":        {"modalities": ("proprio",), "proprio_targets": False, "weight_decay": 1e-2},
+    "tactile_nt_reg":        {"modalities": ("proprio", "tactile"), "proprio_targets": False, "tactile": REG,
+                              "weight_decay": 1e-2},
+    "ft_nt_reg":             {"modalities": ("proprio", "ft"), "proprio_targets": False, "weight_decay": 1e-2},
+    "tactile_ft_nt_reg":     {"modalities": ("proprio", "tactile", "ft"), "proprio_targets": False, "tactile": REG,
+                              "weight_decay": 1e-2},
     # one model for all subsets
     "all_dropout":           {"modalities": ("proprio", "vision", "imu", "tactile"), "modality_dropout": 0.3},
 }

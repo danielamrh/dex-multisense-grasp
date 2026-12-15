@@ -7,6 +7,7 @@ Stored raw and noise-free; sensor noise / dropout is applied at training time so
 | proprio    | 100 Hz | 56 = hand q(16) qd(16) target(16) + mount q(4) target(4) | instantaneous |
 | tactile    | 100 Hz | (4 fingers, 16 taxels, 3)   | mean over the 5 physics steps (sensor filter) |
 | imu        | 250 Hz | (5 sites, 6) acc(3)+gyro(3) | mean over 2 steps (anti-alias, like an IMU DLPF) |
+| ft         | 100 Hz | 6 = wrist force(3) torque(3), palm frame (x = down), N / Nm | mean over 5 steps |
 | privileged | 100 Hz | 13 = obj pos rel. palm(3), obj quat(4), obj lin vel(3), obj ang vel(3) | instantaneous |
 | camera     | 30 Hz  | RGB JPEG (default 96x96)    | rendered until the end of the lift phase   |
 
@@ -41,6 +42,8 @@ class EpisodeRecorder:
         self.act_idx = np.array([act[j] for j in HAND_JOINTS + MOUNT_JOINTS])
         self.tac_ids = [m.sensor(f"{f}_tactile").id for f in FINGERS]
         self.imu_ids = [(m.sensor(f"{s}_acc").id, m.sensor(f"{s}_gyro").id) for s in IMU_SITES]
+        self.ft_ids = [m.sensor("wrist_force").id, m.sensor("wrist_torque").id]
+        self.ft_acc = np.zeros(6)
         self.palm = m.body("palm").id
         self.obj = m.body("object").id
         self.renderer = mujoco.Renderer(m, cam_size[1], cam_size[0]) if render else None
@@ -48,7 +51,7 @@ class EpisodeRecorder:
         self.tac_acc = np.zeros((4, 16, 3))
         self.imu_acc = np.zeros((5, 6))
         self.next_cam = 0.0
-        self.buf = {k: [] for k in ("t100", "ph100", "proprio", "tactile", "priv", "t250", "ph250", "imu",
+        self.buf = {k: [] for k in ("t100", "ph100", "proprio", "tactile", "ft", "priv", "t250", "ph250", "imu",
                                     "tcam", "phcam", "cam")}
 
     def _sens(self, d, sid):
@@ -59,6 +62,7 @@ class EpisodeRecorder:
         self.step += 1
         t = d.time - self.t0
         self.tac_acc += np.stack([self._sens(d, s).reshape(16, 3) for s in self.tac_ids])
+        self.ft_acc += np.concatenate([self._sens(d, s) for s in self.ft_ids])
         self.imu_acc += np.stack([np.concatenate([self._sens(d, a), self._sens(d, g)]) for a, g in self.imu_ids])
 
         if self.step % self.n_imu == 0:
@@ -69,6 +73,7 @@ class EpisodeRecorder:
             b = self.buf
             b["t100"].append(t); b["ph100"].append(phase)
             b["tactile"].append(self.tac_acc / self.n_tac); self.tac_acc = np.zeros((4, 16, 3))
+            b["ft"].append(self.ft_acc / self.n_tac); self.ft_acc = np.zeros(6)
             b["proprio"].append(np.concatenate([d.qpos[self.qadr[:16]], d.qvel[self.vadr], d.ctrl[self.act_idx[:16]],
                                                 d.qpos[self.qadr[16:]], d.ctrl[self.act_idx[16:]]]))
             R = d.xmat[self.palm].reshape(3, 3)
@@ -89,7 +94,7 @@ class EpisodeRecorder:
         out = {
             "t100": np.asarray(b["t100"], np.float32), "phase100": np.asarray(b["ph100"], np.int8),
             "proprio": np.asarray(b["proprio"], np.float32), "tactile": np.asarray(b["tactile"], np.float32),
-            "privileged": np.asarray(b["priv"], np.float32),
+            "privileged": np.asarray(b["priv"], np.float32), "ft": np.asarray(b["ft"], np.float32),
             "t250": np.asarray(b["t250"], np.float32), "phase250": np.asarray(b["ph250"], np.int8),
             "imu": np.asarray(b["imu"], np.float32),
             "tcam": np.asarray(b["tcam"], np.float32), "phasecam": np.asarray(b["phcam"], np.int8),

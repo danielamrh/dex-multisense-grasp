@@ -28,6 +28,10 @@ from dexsense.models.fusion import FusionModel
 
 PAIRS = [("vision", "proprio"), ("tactile", "proprio"), ("tactile_reg", "proprio"), ("tactile_reg", "proprio_reg"), ("proprio_reg", "proprio"), ("imu", "proprio"),
          ("tactile_imu", "proprio"), ("vision_imu", "proprio"), ("vision_tactile", "proprio"), ("all", "proprio"),
+         ("ft_reg", "proprio_reg"), ("tactile_ft_reg", "proprio_reg"), ("tactile_ft_reg", "tactile_reg"),
+         ("ft_reg", "tactile_reg"), ("privileged", "ft_reg"), ("privileged", "tactile_ft_reg"),
+         ("proprio_nt_reg", "proprio_reg"), ("tactile_nt_reg", "proprio_nt_reg"), ("ft_nt_reg", "proprio_nt_reg"),
+         ("tactile_ft_nt_reg", "proprio_nt_reg"), ("tactile_ft_nt_reg", "ft_nt_reg"),
          ("vision", "tactile"), ("vision", "tactile_reg"), ("vision_tactile", "vision"), ("vision_tactile", "tactile"),
          ("all", "vision"), ("all", "tactile_imu"), ("privileged", "vision"), ("privileged", "all")]
 

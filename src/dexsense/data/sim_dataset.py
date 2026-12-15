@@ -5,6 +5,7 @@ Per sample (W = window seconds, default 2.0):
     proprio    (W*50, 56)          100 Hz averaged to 50 Hz
     tactile    (W*50, 4, 16, C)    C = 1 (normal only, "pressure") or 3 (normal + shear, "magnetic")
     privileged (W*50, 13)
+    ft         (W*50, 6)           wrist force (N) + torque (Nm), palm frame (scripts/add_ft.py)
     imu        (W*250, 30)         kept at 250 Hz, the encoder downsamples
     vision     (F, 3, 64, 64)      sparse history + the last N_DENSE 30 Hz frames, newest one captured at or
                                    before the cut-off; `vision_index` maps every 50 Hz step to the newest
@@ -25,7 +26,7 @@ from torch.utils.data import Dataset
 from .cache import CAM_DENSE, HZ, PRE
 
 N_DENSE = 10                  # newest 30 Hz frames given to the vision encoder (~0.33 s)
-MODALITIES = ("proprio", "vision", "imu", "tactile", "privileged")
+MODALITIES = ("proprio", "vision", "imu", "tactile", "privileged", "ft")
 
 
 @dataclass
@@ -39,6 +40,10 @@ class NoiseConfig:
     acc_bias: float = 0.05
     gyro: float = 0.005           # rad/s white
     gyro_bias: float = 0.01
+    ft_force: float = 0.1         # N white per 100 Hz sample (typical industrial 6-axis wrist sensor)
+    ft_torque: float = 0.005      # Nm white
+    ft_force_bias: float = 0.2    # N per episode (imperfect taring / drift)
+    ft_torque_bias: float = 0.01  # Nm per episode
     cam_jitter: float = 0.1       # brightness/contrast, train only
     enabled: bool = True
 
@@ -58,7 +63,7 @@ class SimGraspDataset(Dataset):
         self.train, self.seed = train, seed
         self.labels = np.load(self.cache / "labels.npy")
         self.arr = {}
-        need = {"proprio": "proprio", "tactile": "tactile", "imu": "imu", "privileged": "privileged", "vision": "cam_v2"}
+        need = {"proprio": "proprio", "tactile": "tactile", "imu": "imu", "privileged": "privileged", "ft": "ft", "vision": "cam_v2"}
         for m in self.mods:
             self.arr[m] = np.load(self.cache / f"{need[m]}.npy", mmap_mode="r")
         self.vision_index = None
@@ -102,6 +107,12 @@ class SimGraspDataset(Dataset):
             if nz:
                 t += rng.normal(0, nz.tactile, t.shape)
             out["tactile"] = t.reshape(-1, 2, *t.shape[1:]).mean(1)
+        if "ft" in self.mods:
+            w = np.asarray(self.arr["ft"][e, self._sl(HZ["proprio"])], np.float32).copy()
+            if nz:
+                w[:, :3] += rng.normal(0, nz.ft_force, (len(w), 3)) + rng.normal(0, nz.ft_force_bias, 3)
+                w[:, 3:] += rng.normal(0, nz.ft_torque, (len(w), 3)) + rng.normal(0, nz.ft_torque_bias, 3)
+            out["ft"] = w.reshape(-1, 2, 6).mean(1)
         if "privileged" in self.mods:
             q = np.asarray(self.arr["privileged"][e, self._sl(HZ["privileged"])], np.float32)
             out["privileged"] = q.reshape(-1, 2, q.shape[-1]).mean(1)

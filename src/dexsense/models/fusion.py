@@ -101,7 +101,7 @@ class FusionModel(nn.Module):
         super().__init__()
         self.mods = tuple(modalities)
         self.p_drop = modality_dropout
-        enc = {"proprio": lambda: ProprioEnc(proprio_dim), "privileged": lambda: ProprioEnc(13),
+        enc = {"proprio": lambda: ProprioEnc(proprio_dim), "privileged": lambda: ProprioEnc(13), "ft": lambda: ProprioEnc(6),
                "tactile": lambda: TactileEnc(tactile_channels, **(tactile or {})), "imu": lambda: ImuEnc(),
                "vision": lambda: VisionEnc(vision_index)}
         self.enc = nn.ModuleDict({m: enc[m]() for m in self.mods})

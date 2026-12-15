@@ -408,3 +408,18 @@ Weight decay alone explains little of the gain, but against this fairer baseline
 **Conclusion.** In this setup no added sensor gives a practically relevant gain over proprio; tactile adds at most ~0.004–0.005
 AUROC. These numbers supersede the gains in Results 2, 3 and 5. The limit is the setup (proprio includes commanded targets
 and compliant fingers, i.e. an implicit force measurement), not proof that tactile sensing is useless in general.
+
+## Experiment A2 — wrist force/torque and proprio without targets — plan fixed 2026-12-15, before training
+
+- **Sensor:** MuJoCo `force` + `torque` at the weld mount–palm (`wrist_ft`), mean over 5 physics steps → 100 Hz, palm
+  frame (x = down). Added to the existing episodes by deterministic re-simulation (`scripts/add_ft.py`), which aborts if
+  proprio, tactile, IMU or object state differ from the stored data. Check: with the object held in the air, |Fx| equals
+  hand weight (6.32 N) + object weight.
+- **Noise:** white 0.1 N / 0.005 Nm per 100 Hz sample, per-episode bias 0.2 N / 0.01 Nm (objects weigh 0.5–3.9 N).
+- **Variants** (all weight decay 1e-2, 3 seeds, cut-offs 0.15 and 0.20 s): `ft_reg`, `tactile_ft_reg`; without commanded
+  targets `proprio_nt_reg`, `tactile_nt_reg`, `ft_nt_reg`, `tactile_ft_nt_reg`. Baselines: `proprio_reg`, `tactile_reg`.
+- **Evaluation:** fresh test set `test2` (n = 1500). It was used once for Results 6, but no F/T or no-target model has
+  been trained or tuned yet.
+- **Primary (2):** `ft_reg` − `proprio_reg` at 0.15 s and 0.20 s; confirmed if the 97.5 % CI excludes zero.
+- **Secondary (95 % CI, descriptive):** `tactile_nt_reg` − `proprio_nt_reg` (does tactile help once proprio has no implicit
+  force?), `ft_nt_reg` − `proprio_nt_reg`, `tactile_ft_reg` − `ft`/`tactile`, remaining gap to `privileged`.

@@ -70,7 +70,9 @@ def _hand_body(cfg: SceneConfig) -> str:
         body = body.replace(tag, site, 1)
     palm_site = ('<site name="palm_imu" pos="0.0111 0 -0.0475" zaxis="-1 0 0" size="0.004" '
                  'rgba="0 0 1 0.5" group="4"/>')
-    body = body.replace('<geom class="palm_collision"/>', '<geom class="palm_collision"/>\n' + palm_site, 1)
+    # wrist F/T: the palm is welded to the mount, so a site in the palm reads the mount-hand interaction wrench
+    wrist_site = '<site name="wrist_ft" pos="0 0 0" size="0.004" rgba="1 0 0 0.5" group="4"/>'
+    body = body.replace('<geom class="palm_collision"/>', '<geom class="palm_collision"/>\n' + palm_site + wrist_site, 1)
     return body
 
 
@@ -166,6 +168,8 @@ def build_xml(cfg: SceneConfig | None = None) -> str:
   <sensor>
 {touch_sensors}
 {imu_sensors}
+    <force name="wrist_force" site="wrist_ft"/>
+    <torque name="wrist_torque" site="wrist_ft"/>
     <framepos name="object_pos" objtype="site" objname="object_site"/>
     <framequat name="object_quat" objtype="site" objname="object_site"/>
   </sensor>
