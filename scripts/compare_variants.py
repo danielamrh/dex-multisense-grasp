@@ -4,6 +4,9 @@ Usage:
     python scripts/compare_variants.py --cache data/sim_a/v1/cache \
         --roots outputs/runs/v1 outputs/kaggle/version3/runs/v2cam --out outputs/compare_v2cam
 
+    python scripts/compare_variants.py --cache data/sim_a/test2/cache --fresh --roots ... --out outputs/compare_test2
+`--fresh`: the cache holds new test episodes (all in split "test"), AUROCs come from the predictions only.
+
 Test predictions are recomputed from model.pt (and checked against metrics.json), then cached in <out>/pred.
 Bootstrap: episodes are resampled, AUROC is averaged over seeds, the same resamples are used for all variants.
 """
@@ -50,6 +53,7 @@ def main() -> None:
     ap.add_argument("--cache", type=Path, required=True)
     ap.add_argument("--roots", type=Path, nargs="+", required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--fresh", action="store_true", help="cache with new test episodes, not the training cache")
     ap.add_argument("--boot", type=int, default=2000)
     ap.add_argument("--threads", type=int, default=7)
     a = ap.parse_args()
@@ -64,8 +68,9 @@ def main() -> None:
             if not pf.exists():
                 p, yy = predict_run(f.parent, m, a.cache); np.savez(pf, p=p, y=yy)
             z = np.load(pf); P[k] = z["p"]; y = z["y"].astype(int)
-            assert abs(auroc(P[k], y) - m["test"]["auroc"]) < 2e-3, (k, auroc(P[k], y), m["test"]["auroc"])
-            rows.append({"variant": k[0], "cutoff": k[1], "seed": k[2], "test": m["test"]["auroc"],
+            score = auroc(P[k], y)
+            assert a.fresh or abs(score - m["test"]["auroc"]) < 2e-3, (k, score, m["test"]["auroc"])
+            rows.append({"variant": k[0], "cutoff": k[1], "seed": k[2], "test": score,
                          "val": m["val"]["auroc"], "best_epoch": m["best_epoch"]})
     d = pd.DataFrame(rows); d.to_csv(a.out / "runs.csv", index=False)
     for c in ("test", "val", "best_epoch"):
@@ -79,9 +84,10 @@ def main() -> None:
         for u, v in PAIRS:
             if u in B and v in B:
                 lo, hi = np.percentile(B[u] - B[v], [2.5, 97.5])
+                lo2, hi2 = np.percentile(B[u] - B[v], [1.25, 98.75])      # Bonferroni for 2 primary comparisons
                 full = np.arange(len(y))
                 res.append({"cutoff": c, "a": u, "b": v, "diff": mean(u, full) - mean(v, full), "lo": lo, "hi": hi,
-                            "sig": "*" if lo > 0 or hi < 0 else ""})
+                            "sig": "*" if lo > 0 or hi < 0 else "", "lo97.5": lo2, "hi97.5": hi2})
     r = pd.DataFrame(res); r.to_csv(a.out / "bootstrap.csv", index=False)
     print("\npaired bootstrap a - b, 95 % CI\n" + r.round(4).to_string(index=False))
 

@@ -361,3 +361,12 @@ Non-vision results are unaffected. Fix: keep 30 Hz frames around the lift, newes
 
 Next candidates: (1) confirm on freshly simulated test episodes, (2) position-preserving vision encoder (spatial softmax),
 (3) stiffer fingers so proprio carries less force information.
+
+## Confirmation on fresh test episodes — plan fixed 2026-12-15, before generating the data
+
+- Data: 1500 new episodes `data/sim_a/test2`, same generator and ranges, seeds 1 003 000 – 1 004 499 (v1 used
+  1 000 000 – 1 002 999). No training, tuning or model selection on them; existing checkpoints only.
+- **Primary comparisons (2):** `tactile_reg` − `proprio` at 0.15 s and at 0.20 s, AUROC averaged over 3 seeds, paired
+  bootstrap over episodes. Confirmed at a cut-off if the 97.5 % CI (Bonferroni for two) excludes zero.
+- Secondary (95 % CI, descriptive only): `tactile_imu` − `proprio` at 0.20 s, `vision` − `proprio`,
+  `vision_tactile` − `tactile`, `privileged` − `all`.
