@@ -26,7 +26,7 @@ from torch.utils.data import DataLoader
 import train as T
 from dexsense.models.fusion import FusionModel
 
-PAIRS = [("vision", "proprio"), ("tactile", "proprio"), ("tactile_reg", "proprio"), ("imu", "proprio"),
+PAIRS = [("vision", "proprio"), ("tactile", "proprio"), ("tactile_reg", "proprio"), ("tactile_reg", "proprio_reg"), ("proprio_reg", "proprio"), ("imu", "proprio"),
          ("tactile_imu", "proprio"), ("vision_imu", "proprio"), ("vision_tactile", "proprio"), ("all", "proprio"),
          ("vision", "tactile"), ("vision", "tactile_reg"), ("vision_tactile", "vision"), ("vision_tactile", "tactile"),
          ("all", "vision"), ("all", "tactile_imu"), ("privileged", "vision"), ("privileged", "all")]

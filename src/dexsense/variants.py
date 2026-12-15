@@ -22,6 +22,7 @@ VARIANTS: dict[str, dict] = {
     "proprio_no_target":     {"modalities": ("proprio",), "proprio_targets": False},
     "tactile_no_target":     {"modalities": ("proprio", "tactile"), "proprio_targets": False},
     # tactile regularization (tactile variants overfit: best epoch 2-6, see Results 1/2)
+    "proprio_reg":           {"modalities": ("proprio",), "weight_decay": 1e-2},   # control for tactile_reg
     "tactile_reg":           {"modalities": ("proprio", "tactile"), "tactile": REG, "weight_decay": 1e-2},
     "tactile_pool":          {"modalities": ("proprio", "tactile"), "tactile": POOL, "weight_decay": 1e-2},
     "tactile_imu_reg":       {"modalities": ("proprio", "tactile", "imu"), "tactile": REG, "weight_decay": 1e-2},

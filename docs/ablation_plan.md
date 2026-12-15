@@ -370,3 +370,41 @@ Next candidates: (1) confirm on freshly simulated test episodes, (2) position-pr
   bootstrap over episodes. Confirmed at a cut-off if the 97.5 % CI (Bonferroni for two) excludes zero.
 - Secondary (95 % CI, descriptive only): `tactile_imu` − `proprio` at 0.20 s, `vision` − `proprio`,
   `vision_tactile` − `tactile`, `privileged` − `all`.
+
+## Results 6 — fresh test episodes (`data/sim_a/test2`, n = 1500), 2026-12-15
+
+Existing checkpoints, no retraining. Differences in AUROC (3-seed average), paired bootstrap, 2000 resamples.
+
+**Primary (plan above):**
+
+| `tactile_reg` − `proprio` | old test set (n = 453) | fresh (n = 1500) | 97.5 % CI (fresh) |
+|---|---|---|---|
+| 0.15 s | +0.015 | **+0.005** | [+0.0002, +0.0104] |
+| 0.20 s | +0.011 | **+0.004** | [+0.00005, +0.0087] |
+
+Both formally meet the criterion, but only just: with 10 000 resamples the 0.20 s interval is [−0.00005, +0.0087]. We
+treat 0.15 s as weakly confirmed and 0.20 s as undecided. The effect is about a third of the earlier estimate.
+
+**Control added after seeing the primary result (exploratory):** `tactile_reg` also used weight decay 1e-2 (proprio: 1e-4).
+`proprio_reg` = proprio with weight decay 1e-2:
+
+| | 0.15 s [95 % CI] | 0.20 s [95 % CI] |
+|---|---|---|
+| proprio_reg − proprio | +0.001 [−0.001, +0.004] | +0.000 [−0.001, +0.001] |
+| tactile_reg − proprio_reg | +0.004 [−0.0005, +0.008] | +0.004 [+0.0003, +0.008] |
+
+Weight decay alone explains little of the gain, but against this fairer baseline it is no longer clear at 0.15 s.
+
+**Secondary (95 % CI):**
+
+| | 0.15 s | 0.20 s |
+|---|---|---|
+| tactile − proprio | +0.002 [−0.004, +0.007] | +0.001 [−0.005, +0.007] |
+| tactile_imu − proprio | −0.000 [−0.006, +0.005] | +0.002 [−0.004, +0.007] (old test set: +0.015) |
+| vision − proprio | −0.000 [−0.002, +0.002] | −0.000 [−0.003, +0.002] |
+| vision_tactile − tactile | −0.000 [−0.003, +0.002] | −0.001 [−0.004, +0.002] |
+| privileged − all | **+0.020 [+0.013, +0.028]** | **+0.017 [+0.011, +0.024]** |
+
+**Conclusion.** In this setup no added sensor gives a practically relevant gain over proprio; tactile adds at most ~0.004–0.005
+AUROC. These numbers supersede the gains in Results 2, 3 and 5. The limit is the setup (proprio includes commanded targets
+and compliant fingers, i.e. an implicit force measurement), not proof that tactile sensing is useless in general.
