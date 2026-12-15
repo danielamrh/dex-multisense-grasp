@@ -408,6 +408,7 @@ Weight decay alone explains little of the gain, but against this fairer baseline
 **Conclusion.** In this setup no added sensor gives a practically relevant gain over proprio; tactile adds at most ~0.004–0.005
 AUROC. These numbers supersede the gains in Results 2, 3 and 5. The limit is the setup (proprio includes commanded targets
 and compliant fingers, i.e. an implicit force measurement), not proof that tactile sensing is useless in general.
+*Update: Results 7 tested the "commanded targets" explanation and does not support it.*
 
 ## Experiment A2 — wrist force/torque and proprio without targets — plan fixed 2026-12-15, before training
 
@@ -423,3 +424,51 @@ and compliant fingers, i.e. an implicit force measurement), not proof that tacti
 - **Primary (2):** `ft_reg` − `proprio_reg` at 0.15 s and 0.20 s; confirmed if the 97.5 % CI excludes zero.
 - **Secondary (95 % CI, descriptive):** `tactile_nt_reg` − `proprio_nt_reg` (does tactile help once proprio has no implicit
   force?), `ft_nt_reg` − `proprio_nt_reg`, `tactile_ft_reg` − `ft`/`tactile`, remaining gap to `privileged`.
+
+## Results 7 — wrist force/torque (Experiment A2), 2026-12-15
+
+36 new runs (6 variants × 3 seeds × 2 cut-offs), trained on v1, evaluated on `test2` (n = 1500). Differences in AUROC
+(3-seed average), paired bootstrap, 2000 resamples. The F/T input uses the same time slice as proprio and ends at the cut-off.
+
+**Primary (plan above): confirmed at both cut-offs.**
+
+| `ft_reg` − `proprio_reg` | difference | 97.5 % CI |
+|---|---|---|
+| 0.15 s | **+0.011** | [+0.005, +0.017] |
+| 0.20 s | **+0.010** | [+0.005, +0.015] |
+
+Every F/T seed is better than every proprio seed at both cut-offs.
+
+| test AUROC | 0.15 s | 0.20 s |
+|---|---|---|
+| proprio_reg | 0.955 | 0.959 |
+| tactile_reg | 0.958 | 0.963 |
+| ft_reg | 0.965 | 0.969 |
+| tactile_ft_reg | 0.967 | 0.971 |
+| privileged | 0.973 | 0.977 |
+
+**Secondary (95 % CI, descriptive, not corrected for multiple comparisons):**
+
+| | 0.15 s | 0.20 s |
+|---|---|---|
+| ft_reg − tactile_reg | +0.007 [+0.002, +0.013] | +0.006 [+0.001, +0.011] |
+| tactile_ft_reg − tactile_reg | +0.008 [+0.004, +0.013] | +0.008 [+0.004, +0.012] |
+| proprio_nt_reg − proprio_reg | −0.000 [−0.004, +0.003] | +0.002 [−0.000, +0.005] |
+| tactile_nt_reg − proprio_nt_reg | +0.002 [−0.002, +0.006] | +0.003 [−0.001, +0.007] |
+| ft_nt_reg − proprio_nt_reg | +0.009 [+0.005, +0.013] | +0.008 [+0.004, +0.012] |
+| tactile_ft_nt_reg − ft_nt_reg | +0.004 [+0.001, +0.007] | +0.001 [−0.001, +0.004] |
+| privileged − ft_reg | +0.008 [+0.002, +0.013] | +0.008 [+0.003, +0.013] |
+| privileged − tactile_ft_reg | +0.006 [+0.001, +0.012] | +0.006 [+0.000, +0.011] |
+
+**Conclusions.**
+- Wrist F/T is the first sensor with a clear gain. It closes a bit more than half of the gap between proprio and
+  `privileged` (0.011 of 0.019 at 0.15 s, 0.010 of 0.018 at 0.20 s).
+- Removing the commanded targets does not hurt proprio and does not make tactile more useful. This does **not** support
+  the explanation in Results 6 that the targets (implicit force via tracking error) hide the tactile gain. Measured joint
+  positions may still carry force information, because the grasp script is similar in every episode; this is not tested.
+- The benefit of tactile on top of F/T is small and only visible in one of two cut-offs without targets.
+- Likely reason for the F/T gain: the wrist sees the load that the hand actually carries during the lift, including contacts
+  at the phalanges, where there are no taxels. Not tested separately.
+
+**Limits.** Simulation only, idealized sensor (white noise + constant bias, no drift, cross-talk or cable forces), one
+scripted lift motion. `test2` has now been used for two analyses. `privileged` is a reference, not a strict upper bound.
