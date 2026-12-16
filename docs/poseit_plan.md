@@ -110,3 +110,21 @@ Leaving out the trials with a silent pressure sensor does not change the picture
 
 **Limits:** 22 objects with both outcomes, one robot, 2-finger gripper, B2 uses the same trials as B1. The GelSight archive holds further trials with the
 same F/T sensor that were not used here (about 2000, estimated) and could serve as an independent test for F/T.
+
+## Confirmation plan C — F/T on the GelSight archive, fixed 2026-12-16 before downloading the data
+
+**Why.** B1 and B2 used the same trials. `gelsight.zip` holds other trials (estimated 2000) with the same robot, wrist F/T sensor, objects and
+protocol, but GelSight fingers instead of pressure arrays. Seen so far: file names, the CSVs of one trial and four label files. No model was run on them.
+
+- **Data:** same loader and rules as before (object still held before shaking, last 5 s, F/T offset from the first second). Trials with missing
+  files or less than 5 s are left out and counted. Trials that also occur in `weiss.zip` are left out.
+- **Model:** B2 unchanged (logistic regression, C = 0.1, same F/T features). Five-fold cross-validation by object **within the new data**,
+  10 repeats.
+- **Primary (1):** `ft` − `base`, within-object AUROC on the hard trials, bootstrap over objects. **Confirmed if the 95 % CI is above zero.**
+- **Secondary (descriptive):** training on all `weiss.zip` trials of the other objects and testing on the new ones; all trials; GRU model; both archives
+  combined.
+- **Control (descriptive):** `ft_shake` − `ft`. With F/T alone this control is weak in the old data too (+0.029, 95 % CI [−0.003, +0.063]), so it
+  is reported but is not a pass/fail criterion.
+
+**Expected limits.** New trials, but the same 26 objects: this tests whether the result repeats in new recordings, not on new objects. If the true
+gain is as large as in B2 (+0.084), the width of the old interval suggests that the test finds it in roughly two of three cases.

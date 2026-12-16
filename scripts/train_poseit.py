@@ -23,7 +23,7 @@ from torch import nn
 
 CACHE = Path("data/poseit/weiss/cache")
 VARIANTS = {"base": ("pre", ()), "ft": ("pre", ("ft",)), "tac": ("pre", ("tac",)), "tac_ft": ("pre", ("ft", "tac")),
-            "tac_ft_shake": ("shake", ("ft", "tac"))}
+            "tac_ft_shake": ("shake", ("ft", "tac")), "ft_shake": ("shake", ("ft",))}
 FOLDS, D, H, HZ = 5, 16, 32, 10
 
 
@@ -229,7 +229,7 @@ def evaluate(out: Path, boot: int, reps: int):
     t.to_csv(out / "scores.csv", index=False)
     print(t.pivot_table(index="variant", columns=["metric", "subset"], values="auroc").round(3).to_string())
     print("\nstd over repeats (within, hard)\n" + t[(t.metric == "within") & (t.subset == "hard")].set_index("variant").std_repeats.round(3).to_string())
-    pairs = [("ft", "base"), ("tac", "base"), ("tac_ft", "base"), ("tac_ft", "ft"), ("tac_ft", "tac"), ("ft", "tac"), ("tac_ft_shake", "tac_ft")]
+    pairs = [("ft", "base"), ("tac", "base"), ("tac_ft", "base"), ("tac_ft", "ft"), ("tac_ft", "tac"), ("ft", "tac"), ("tac_ft_shake", "tac_ft"), ("ft_shake", "ft")]
     res = []
     for (me, sn) in [(a, b) for b in subsets for a in ("within", "pooled")]:
         for a, b in pairs:
