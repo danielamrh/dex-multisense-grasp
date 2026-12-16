@@ -145,3 +145,41 @@ Inspected: `data01/apple/20260415_112100.h5` (schema 1.8), label 0 (unstable, au
 - [ ] decode `pressure_ap` (check toolkit.zip / repo code for meaning)
 - [ ] storage plan for training: Kaggle with a 200–500 trial subset fetched by the script
 - [ ] VTDexManip paper: confirm sensors and data format
+
+## PoseIt — real data with wrist F/T and pressure arrays (checked 2026-12-16)
+
+[arXiv 2209.05022](https://arxiv.org/abs/2209.05022), [GitHub](https://github.com/Robo-Touch/PoseIt): UR5e, WSG50 **2-finger** gripper,
+OnRobot Hex wrist F/T. Grasp → move to a holding pose → shake; stability labeled by hand for every phase.
+
+- **Access:** two zips on a public Google Drive, `gelsight.zip` (844 GB) and `weiss.zip` (764 GB), almost only images.
+  Range requests work → `scripts/fetch_poseit.py` reads just the small CSVs (88 MB for all 1841 trials of `weiss.zip`).
+  No trial was found in both zips (sample of ~210 trials each).
+- **License:** unclear (README: CC BY-SA 4.0 and MIT badges, LICENSE file: CC0) → treated as CC BY-SA, no data in this repo.
+- **Streams in `weiss.zip`:** F/T ~100 Hz, pressure 2 × 84 taxels ~10 Hz, gripper opening ~10 Hz, phase start times,
+  labels, set grip force (5 / 15 / 80 N), target joint angles. Not fetched: `robot.csv` (joint positions and velocities, 1.3 MB
+  per trial) and images. No IMU.
+- **Checked:** 1841 of 1841 trials complete (CRC), no missing values, phases in order.
+- **Labels:** 1729 trials with the object still in the gripper before shaking, 26 objects, 75 % stable.
+
+| before shaking (pose phase) | stable while shaking | slip / drop |
+|---|---|---|
+| pass | 1295 | 229 |
+| slip | 2 | 203 |
+
+**Consequences for experiments**
+- Time stamps are whole seconds → no cut-offs like 0.15 s. Question: does the grasp survive shaking, given all data before it?
+- Objects differ a lot (14–100 % stable) → split by object, otherwise the model can just recognize the object.
+- Trials that already slip in the pose phase are nearly always unstable → also report the hard part alone
+  (pose = pass, 229 failures of 1524).
+- F/T has a large constant offset that differs between trials (median Fz 80–296 N) → subtract the value before the grasp.
+- 99 trials have no pressure signal at all.
+
+## T-Rex — real dexterous teleoperation with fingertip wrenches (checked 2026-12-16, not downloaded)
+
+[Project](https://tactile-reactive-dexterous.github.io/), [arXiv 2606.17055](https://arxiv.org/abs/2606.17055),
+[Hugging Face](https://huggingface.co/datasets/zekaiwang/trex_dataset) (MIT, LeRobot v3.0). Two arms with 22-DoF five-finger hands,
+5464 episodes, ~50 h, 207 objects; 741 `grasp_and_lifting` and 620 `lift_and_place` episodes.
+
+- **Size:** 1.53 TB, but only 3.7 GB without videos (joint positions, targets, 6-axis wrench per fingertip, all 30 Hz).
+- **Limits for us:** no stability label, no wrist F/T, wrenches are estimated from the tactile images.
+- **Useful idea:** encode the net wrench per finger over a short time window instead of single taxels.
