@@ -3,6 +3,7 @@
 Usage:
     python scripts/train_poseit.py run --workers 7                 # all variants x 10 repeats (resumable)
     python scripts/train_poseit.py run --variants tac_ft --shuffle # check: shuffled labels -> about 0.5
+    (add --archive gelsight for confirmation plan C)
     python scripts/train_poseit.py eval                            # planned comparisons, bootstrap over objects
     python scripts/train_poseit.py run --model summary             # amendment B2: simple model, then eval --model summary
 
@@ -21,7 +22,7 @@ import pandas as pd
 import torch
 from torch import nn
 
-CACHE = Path("data/poseit/weiss/cache")
+ROOT = Path("data/poseit")
 VARIANTS = {"base": ("pre", ()), "ft": ("pre", ("ft",)), "tac": ("pre", ("tac",)), "tac_ft": ("pre", ("ft", "tac")),
             "tac_ft_shake": ("shake", ("ft", "tac")), "ft_shake": ("shake", ("ft",))}
 FOLDS, D, H, HZ = 5, 16, 32, 10
@@ -55,9 +56,10 @@ class Model(nn.Module):
         return self.head(self.drop(self.gru(self.drop(z))[0][:, -1]))[:, 0]
 
 
-def load(end: str, mods: tuple[str, ...]):
-    meta = pd.read_csv(CACHE / f"{end}_meta.csv")
-    return {m: torch.from_numpy(np.load(CACHE / f"{end}_{m}.npy").astype(np.float32)) for m in ("base", *mods)}, meta
+def load(end: str, mods: tuple[str, ...], archive: str = "weiss"):
+    cache = ROOT / archive / "cache"
+    meta = pd.read_csv(cache / f"{end}_meta.csv")
+    return {m: torch.from_numpy(np.load(cache / f"{end}_{m}.npy").astype(np.float32)) for m in ("base", *mods)}, meta
 
 
 def make_folds(meta: pd.DataFrame, seed: int) -> np.ndarray:
@@ -108,11 +110,11 @@ def fit_predict(x, y, tr, va, te, mods, seed):
 
 
 def run(job):
-    variant, rep, out, shuffle = job
+    variant, rep, out, shuffle, archive = job
     torch.set_num_threads(1)
     t0 = time.time()
     end, mods = VARIANTS[variant]
-    x, meta = load(end, mods)
+    x, meta = load(end, mods, archive)
     y = meta.y.to_numpy(np.float32)
     if shuffle:                                              # within object and phase label, keeps all base rates
         rng = np.random.default_rng(rep)
@@ -153,13 +155,13 @@ def run_summary(job):
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
-    variant, rep, out, _ = job
+    variant, rep, out, _, archive = job
     t0 = time.time()
     end, mods = VARIANTS[variant]
-    x, meta = load(end, mods)
+    x, meta = load(end, mods, archive)
     X, y, fold = summary(x), meta.y.to_numpy(), make_folds(meta, rep)
     if end == "shake":                                       # control: before shaking + during shaking + change
-        Xp = summary(load("pre", mods)[0])
+        Xp = summary(load("pre", mods, archive)[0])
         X = np.concatenate([Xp, X[:, 8:], X[:, 8:] - Xp[:, 8:]], 1)
     pred = np.zeros(len(y), np.float32)
     for k in range(FOLDS):
@@ -197,15 +199,16 @@ def pooled_matrix(p, y, obj, objs):
     return C, N
 
 
-def evaluate(out: Path, boot: int, reps: int):
-    meta = pd.read_csv(CACHE / "pre_meta.csv")
+def evaluate(out: Path, boot: int, reps: int, archive: str = "weiss"):
+    meta = pd.read_csv(ROOT / archive / "cache" / "pre_meta.csv")
     y, obj, hard = meta.y.to_numpy(), meta.object.to_numpy(), meta.hard.to_numpy()
     P = {v: [np.load(out / f"{v}_r{r}.npy")[0] for r in range(reps)] for v in VARIANTS if (out / f"{v}_r{reps - 1}.npy").exists()}
     objs = np.unique(obj)
     W = np.random.default_rng(0).multinomial(len(objs), np.ones(len(objs)) / len(objs), boot)   # object counts
     W = np.concatenate([np.ones((1, len(objs)), int), W])                                       # row 0 = full data
-    live = ~((meta.tac_max == 0) & (meta.force == 80)).to_numpy()
-    subsets = {"hard": hard, "all": np.ones(len(y), bool), "hard_live_pressure": hard & live}
+    subsets = {"hard": hard, "all": np.ones(len(y), bool)}
+    if "tac_max" in meta:
+        subsets["hard_live_pressure"] = hard & ~((meta.tac_max == 0) & (meta.force == 80)).to_numpy()
     rows, S, perobj = [], {}, {}
     for sn, s in subsets.items():
         for v, ps in P.items():
@@ -253,14 +256,18 @@ def main():
     ap.add_argument("--shuffle", action="store_true")
     ap.add_argument("--model", choices=["gru", "summary"], default="gru", help="summary: plan amendment B2")
     ap.add_argument("--boot", type=int, default=5000)
+    ap.add_argument("--archive", choices=["weiss", "gelsight"], default="weiss", help="gelsight: confirmation plan C, no pressure")
     ap.add_argument("--out", type=Path, default=Path("outputs/poseit"))
     a = ap.parse_args()
+    if a.archive == "gelsight":
+        a.out = a.out / "gelsight"
+        a.variants = [v for v in a.variants if "tac" not in v]
     assert not (a.shuffle and a.model == "summary")
     out = a.out / ("shuffled" if a.shuffle else "main" if a.model == "gru" else "summary")
     out.mkdir(parents=True, exist_ok=True)
     if a.cmd == "eval":
-        return evaluate(out, a.boot, a.repeats)
-    jobs = [(v, r, out, a.shuffle) for r in range(a.repeats) for v in a.variants if not (out / f"{v}_r{r}.npy").exists()]
+        return evaluate(out, a.boot, a.repeats, a.archive)
+    jobs = [(v, r, out, a.shuffle, a.archive) for r in range(a.repeats) for v in a.variants if not (out / f"{v}_r{r}.npy").exists()]
     with Pool(a.workers) as pool:
         for n, (v, r, e, s) in enumerate(pool.imap_unordered(run if a.model == "gru" else run_summary, jobs), 1):
             print(f"{n}/{len(jobs)} {v} r{r} best epochs {e} {s:.0f} s", flush=True)
