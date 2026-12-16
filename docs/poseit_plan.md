@@ -42,3 +42,33 @@ seeds. Folds are identical for all variants. Training uses all trials.
 **Expected limits.** Few failures and only 26 objects: small gains like in simulation (0.01) cannot be detected, so "not confirmed" does not mean
 "no effect". The base already knows force and holding pose, which fully describe the trial conditions within one object.
 2-finger gripper, different failure mode (shaking instead of lifting) → a related question, not a replication.
+
+## Results B1 — planned GRU model, 2026-12-16: formally positive, but the pipeline check is weak
+
+Within-object AUROC on the hard trials, 10 repeats, CI from a bootstrap over objects:
+
+| Variant | AUROC | difference to `base` | 97.5 % CI |
+|---|---|---|---|
+| `base` | 0.556 | | |
+| `ft` (primary) | 0.599 | **+0.042** | [+0.002, +0.074] |
+| `tac` (primary) | 0.585 | +0.029 | [−0.019, +0.076] |
+| `tac_ft` | 0.622 | +0.065 | [+0.019, +0.110] |
+| `tac_ft_shake` (control) | 0.644 | | |
+
+- Shuffled labels: 0.490 (`base`) and 0.515 (`tac_ft`), as expected.
+- **Positive control:** seeing the shaking itself adds only +0.023 over `tac_ft` (95 % CI [+0.001, +0.043]). That is not "clearly better".
+  The signal exists: a logistic regression on summary values of the shaking phase reaches 0.705. Likely cause: early stopping on
+  4 objects is too noisy, 38 % of the trainings kept the first epoch.
+- By our own rule the B1 comparison is therefore **provisional**.
+
+## Plan amendment B2 — fixed after seeing B1, before running it on the pre-shaking data
+
+Same data, folds, metrics and bootstrap. New model: logistic regression (C = 0.1, standardized) on summaries of the 5 s window, no early
+stopping. Per F/T axis: mean, spread, change from first to last second, mean vibration. Per finger: total pressure and
+number of active taxels (first second, last second, change, minimum, spread). The control additionally sees the same summaries of the shaking
+phase and their change.
+
+- Model and features were chosen **only** on the shaking control (within-object, hard: 0.684 ± 0.008 over repeats, GRU: 0.644 ± 0.044).
+- Check: the control must beat `tac_ft` by at least 0.05 with a 95 % CI above zero.
+- Same two comparisons, `ft` − `base` and `tac` − `base`, 97.5 % CI. Because B1 is already known on the same trials, B2 is a
+  **robustness check**, not an independent confirmation. A conclusion needs agreement of B1 and B2.
