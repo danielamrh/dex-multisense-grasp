@@ -7,7 +7,7 @@ Successor to [`dex-manip-rl`](https://github.com/danielamrh/RL_projects) (Allegr
 proprioception only).
 
 > **Status (Dec 2026):** simulation, data generator, training pipeline and first sensor ablation are done.
-> Real-robot data is the next stage. All results below are from simulation.
+> A first test on real-robot data (PoseIt) points in the same direction for force/torque but is not conclusive.
 
 ## Task
 
@@ -25,7 +25,7 @@ at the end. About half of the grasps are stable.
 
 Each sensor has its own encoder, followed by a GRU and a classifier. Sensor noise is added during training and testing.
 
-## Results
+## Results (simulation)
 
 Test AUROC on 1500 newly generated episodes (3000 episodes for training, validation and the first test set), mean of
 3 seeds. The time is how long after lift start the sensor input ends.
@@ -52,6 +52,18 @@ sensor noise, two object shapes, one scripted lift motion, and taxels only on th
 
 Full history, including analysis plans, a camera timing bug and corrected claims:
 [`docs/ablation_plan.md`](docs/ablation_plan.md).
+
+## First check on real data
+
+[PoseIt](https://github.com/Robo-Touch/PoseIt): 1729 real grasps of 26 objects with a 2-finger gripper. Question: does a grasp that looks stable
+survive shaking? Tested on unseen objects, comparing only grasps of the same object.
+
+- **Wrist F/T:** AUROC rises from 0.56 to 0.60 and 0.64 with two different models. The planned significance criterion is met by only one of
+  them, so this is an indication, not a confirmation.
+- **Pressure arrays:** no gain shown.
+- Prediction is weak overall, and the task differs from the simulation (shaking instead of lifting).
+
+Plan, deviations and all numbers: [`docs/poseit_plan.md`](docs/poseit_plan.md).
 
 ## Setup
 
@@ -87,7 +99,7 @@ python scripts/compare_variants.py --cache data/sim_a/test2/cache --fresh --root
 
 Data generation and training can be interrupted: the same command skips finished episodes and runs. Vision variants
 need a GPU to be practical, see [`notebooks/kaggle_vision_ablation.ipynb`](notebooks/kaggle_vision_ablation.ipynb).
-All variants are listed in [`src/dexsense/variants.py`](src/dexsense/variants.py).
+PoseIt: `scripts/fetch_poseit.py`, `scripts/build_poseit.py`, `scripts/train_poseit.py`. All simulation variants are listed in [`src/dexsense/variants.py`](src/dexsense/variants.py).
 
 ## Layout
 
@@ -96,6 +108,7 @@ docs/            experiment log, dataset survey, literature
 src/dexsense/
   sim/           MuJoCo scene, scripted grasp, randomization, sensor recorder
   data/          training cache and PyTorch dataset (sensor noise, cut-off)
+  datasets/      loader for real data (PoseIt)
   models/        encoders per sensor + GRU fusion
   variants.py    sensor combinations
 scripts/         generate, cache, train, compare, inspect
@@ -105,7 +118,7 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** check whether the force/torque result holds on a real robot. Candidates are PoseIt (2-finger gripper,
-   wrist F/T and pressure arrays) and the TU Dresden grasp-stability dataset (4-finger hand with Digit 360 fingertips).
+1. **Real data:** repeat the force/torque comparison on the unused trials of PoseIt's GelSight archive, later on the TU Dresden
+   grasp-stability dataset (4-finger hand with Digit 360 fingertips).
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.

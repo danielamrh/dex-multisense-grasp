@@ -72,3 +72,41 @@ phase and their change.
 - Check: the control must beat `tac_ft` by at least 0.05 with a 95 % CI above zero.
 - Same two comparisons, `ft` − `base` and `tac` − `base`, 97.5 % CI. Because B1 is already known on the same trials, B2 is a
   **robustness check**, not an independent confirmation. A conclusion needs agreement of B1 and B2.
+
+## Results B2 — simple model, 2026-12-16
+
+The pipeline check passes: the control beats `tac_ft` by +0.054 (95 % CI [+0.018, +0.090]).
+
+Within-object AUROC, hard trials:
+
+| Variant | B1 (GRU) | B2 (simple) | B2: difference to `base` | 97.5 % CI |
+|---|---|---|---|---|
+| `base` | 0.556 | 0.560 | | |
+| `ft` (primary) | 0.599 | 0.643 | **+0.084** | [−0.006, +0.155] |
+| `tac` (primary) | 0.585 | 0.580 | +0.020 | [−0.046, +0.103] |
+| `tac_ft` | 0.622 | 0.630 | +0.070 | [+0.003, +0.151] |
+| `tac_ft_shake` (control) | 0.644 | 0.684 | | |
+
+Secondary (95 % CI, descriptive):
+
+| | B1 | B2 |
+|---|---|---|
+| `ft` − `base` | +0.042 [+0.008, +0.070] | +0.084 [+0.007, +0.145] |
+| `tac_ft` − `tac` | +0.036 [+0.016, +0.058] | +0.050 [+0.012, +0.081] |
+| `tac_ft` − `ft` | +0.023 [−0.004, +0.048] | −0.013 [−0.053, +0.028] |
+| `ft` − `tac` | +0.014 [−0.023, +0.054] | +0.064 [−0.009, +0.122] |
+| `ft` − `base`, all trials | +0.059 [+0.032, +0.080] | +0.066 [+0.005, +0.113] |
+
+Leaving out the trials with a silent pressure sensor does not change the picture.
+
+**Conclusion**
+- **Wrist F/T: consistent indication, not a confirmation.** Both models point the same way, and adding F/T to tactile helps in both. But the strict
+  criterion (97.5 % CI above zero) is only met by B1, whose pipeline check was weak, and narrowly missed by B2.
+- **Pressure arrays: no gain shown** over the base, and none on top of F/T. The intervals are wide (up to about +0.10), so a benefit is not excluded.
+- **Prediction stays poor:** 0.60–0.64 within an object. Even a model that sees the shaking reaches only 0.68. Labels are manual
+  and time stamps coarse, which may limit all models.
+- Pooled over all objects the gains are larger (B2: +0.145 for `ft`, +0.156 for `tac`), but this metric is confounded with the recording
+  session and is not used for conclusions.
+
+**Limits:** 22 objects with both outcomes, one robot, 2-finger gripper, B2 uses the same trials as B1. The GelSight archive holds further trials with the
+same F/T sensor that were not used here (about 2000, estimated) and could serve as an independent test for F/T.
