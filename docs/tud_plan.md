@@ -118,3 +118,30 @@ Cut-offs 0.15 and 0.20 s, GRU (main) and simple model, folds, seeds and settings
 closing and holding, not the first contact. Reported: within-object AUROC difference to `base` and to `ft`, 95 % CI from the bootstrap over objects.
 
 Reading: gain mainly in `ft_before` → grasp and table contact forces; mainly in `ft_after` → load during the lift; in both → shared or redundant information.
+
+### Results D (2026-12-17, exploratory)
+
+Difference in within-object AUROC with 95 % CI:
+
+| Model | Cut-off | Objects | `ft` − `base` | `ft_before` − `base` | `ft_after` − `base` | `ft_before` − `ft_after` |
+|---|---|---|---|---|---|---|
+| GRU | 0.15 s | all | +0.007 [+0.004, +0.010] | +0.004 [+0.001, +0.008] | +0.003 [+0.001, +0.005] | +0.002 [−0.002, +0.005] |
+| GRU | 0.15 s | > 0.5 N | +0.001 [−0.005, +0.007] | −0.004 [−0.010, +0.002] | +0.004 [+0.000, +0.009] | −0.008 [−0.015, −0.001] |
+| GRU | 0.15 s | ≤ 0.5 N | +0.010 [+0.007, +0.014] | +0.008 [+0.005, +0.012] | +0.002 [−0.000, +0.005] | +0.006 [+0.002, +0.010] |
+| GRU | 0.20 s | all | +0.007 [+0.004, +0.010] | +0.005 [+0.002, +0.008] | +0.004 [+0.002, +0.006] | +0.001 [−0.002, +0.004] |
+| GRU | 0.20 s | > 0.5 N | −0.002 [−0.007, +0.004] | −0.002 [−0.008, +0.004] | +0.004 [+0.000, +0.008] | −0.006 [−0.012, +0.000] |
+| GRU | 0.20 s | ≤ 0.5 N | +0.011 [+0.008, +0.014] | +0.008 [+0.005, +0.011] | +0.004 [+0.002, +0.006] | +0.004 [+0.001, +0.008] |
+| Simple | 0.15 s | all | +0.008 [+0.005, +0.010] | +0.007 [+0.005, +0.009] | +0.001 [−0.001, +0.003] | +0.006 [+0.004, +0.008] |
+| Simple | 0.15 s | > 0.5 N | +0.013 [+0.008, +0.018] | +0.012 [+0.009, +0.016] | +0.003 [−0.001, +0.006] | +0.010 [+0.006, +0.013] |
+| Simple | 0.15 s | ≤ 0.5 N | +0.005 [+0.003, +0.008] | +0.005 [+0.003, +0.007] | +0.000 [−0.002, +0.002] | +0.005 [+0.002, +0.007] |
+| Simple | 0.20 s | all | +0.003 [+0.001, +0.004] | +0.003 [+0.001, +0.004] | −0.001 [−0.002, −0.000] | +0.004 [+0.002, +0.005] |
+| Simple | 0.20 s | > 0.5 N | +0.004 [+0.002, +0.006] | +0.004 [+0.002, +0.006] | −0.000 [−0.003, +0.002] | +0.005 [+0.002, +0.008] |
+| Simple | 0.20 s | ≤ 0.5 N | +0.002 [+0.000, +0.004] | +0.002 [+0.000, +0.003] | −0.002 [−0.003, −0.000] | +0.003 [+0.002, +0.005] |
+
+- **GRU, all objects: both parts help** (before +0.004 / +0.005, after +0.003 / +0.004), partly with the same information. The difference between the
+  parts is not clear (CI includes zero).
+- **Simple model: the gain comes from before the lift command.** The change afterwards adds nothing beyond `base`.
+- So forces that exist *before* the load acts carry information in both models. In simulation this was not the case.
+- **Heavy objects, GRU:** only the change during the lift tends to help (+0.004 [0.000, +0.009] / [0.000, +0.008]), the forces before do not. This would fit the load
+  explanation from simulation, but the interval touches zero, it is one of many subsets, and the simple model shows the opposite.
+- Not separable here: forces from closing, contact with the table, and slow sensor drift between trials. The window does not contain the first contact.

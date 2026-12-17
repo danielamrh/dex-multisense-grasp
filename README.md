@@ -67,8 +67,8 @@ does the object stay in the hand during the lift? Tested on objects the model ha
 
 - **Wrist force/torque helps on real data too, but only a little.** Plan and model were fixed before any force/torque model was trained.
   With the metric used in simulation the gain is +0.010 at both times, almost the same as there.
-- **The reason is probably a different one:** on the real robot the gain is already there when the lift begins and shrinks later (+0.003 after 1 s), in simulation it
-  appeared only once the load acted. Forces from closing the hand may be the source; this is not tested yet.
+- **The gain is partly there before the object is lifted.** A follow-up check (exploratory) split the signal at the lift command: forces from before add about
+  +0.005, the change afterwards about +0.004 (partly overlapping). In simulation the gain appeared only once the load acted.
 - Only robot, hand and F/T data were used. The tactile images of the dataset were not evaluated.
 
 Plan and all numbers: [`docs/tud_plan.md`](docs/tud_plan.md).
@@ -144,7 +144,6 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** find out where the force/torque gain comes from (closing the hand, contact with the table or the lifted weight), then
-   add the Digit 360 tactile images of the same dataset.
+1. **Real data:** add the Digit 360 tactile images of the TU Dresden dataset, which was not possible with the small download.
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.
