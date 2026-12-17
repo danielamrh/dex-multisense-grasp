@@ -51,3 +51,33 @@ objects but a gain for heavy ones would point to sensor resolution as the limit.
 
 Data: 9999 of 10 000 trials (one label not readable). Trials and successes per object match `dataset.csv` for 199 of 200 objects, the last one lacks only that trial.
 `base` within-object AUROC at c = 0.20 s (9858 trials): simple 0.917, GRU 0.925 → **primary model: GRU**.
+
+## Results C — primary comparisons (2026-12-17)
+
+Within-object AUROC, GRU (primary model), 200 objects, 5 x 5-fold cross-validation by object:
+
+| Cut-off | Trials | `base` | `ft` | Difference [97.5 % CI] |
+|---|---|---|---|---|
+| 0.15 s | 9885 | 0.916 | 0.923 | **+0.007 [+0.004, +0.011]** |
+| 0.20 s | 9858 | 0.925 | 0.932 | **+0.007 [+0.004, +0.010]** |
+
+**Both primary comparisons are confirmed**, with a small effect similar to simulation (+0.011 / +0.010, pooled metric; pooled here +0.010 / +0.010).
+`ft` is higher than `base` in all five repeats at both cut-offs. Shuffled labels within objects: 0.499.
+
+Secondary (95 % CI, descriptive):
+
+| Cut-off | Subset | GRU | Simple model |
+|---|---|---|---|
+| 0.15 s | all | +0.007 [+0.004, +0.010] | +0.008 [+0.005, +0.010] |
+| 0.15 s | heavier than 0.5 N (3148) | +0.001 [−0.005, +0.007] | +0.013 [+0.008, +0.018] |
+| 0.15 s | up to 0.5 N (6737) | +0.010 [+0.007, +0.014] | +0.005 [+0.003, +0.008] |
+| 0.20 s | all | +0.007 [+0.004, +0.010] | +0.003 [+0.001, +0.004] |
+| 0.20 s | heavier than 0.5 N (3134) | −0.002 [−0.007, +0.004] | +0.004 [+0.002, +0.006] |
+| 0.20 s | up to 0.5 N (6724) | +0.011 [+0.008, +0.014] | +0.002 [+0.000, +0.004] |
+
+- The expectation "F/T helps mainly with heavy objects" is **not** supported: the GRU shows the gain only for light ones, the simple model more for heavy ones.
+  The two models disagree, so no statement about weight is possible.
+- A gain for objects whose weight is near the sensor noise suggests that the GRU does not (only) weigh the object. Contact forces
+  before the lift are a possible source; not tested.
+- Proprioception alone is already strong (0.92), which leaves little room.
+- The "up to 0.5 N" subset is the complement of the planned one and was added to the evaluation script before training.
