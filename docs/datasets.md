@@ -114,8 +114,8 @@ Hardware paper only (16 × 6-axis IMU @200 Hz, 47 capacitive tactile sites, slip
 
 ## First look at one `grasp_stability` trial (2026-12-03)
 
-Access without downloading whole zips: OPARA's REST API supports HTTP range requests and the zips are *stored*
-(uncompressed) → `scripts/fetch_grasp_stability.py` reads the zip directory remotely (~4 s) and pulls single
+Access without downloading whole zips: OPARA's REST API supports HTTP range requests (the trials are deflate-compressed,
+corrected 2026-12-17) → `scripts/fetch_grasp_stability.py` reads the zip directory remotely (~4 s) and pulls single
 trials (~115 MB, ~1 min at ~1.7 MB/s). `data01.zip` = 486 trials / 57.9 GB / 10 objects.
 `scripts/inspect_trial.py <file.h5>` prints label, phases and per-stream rates.
 
@@ -183,3 +183,20 @@ OnRobot Hex wrist F/T. Grasp → move to a holding pose → shake; stability lab
 - **Size:** 1.53 TB, but only 3.7 GB without videos (joint positions, targets, 6-axis wrench per fingertip, all 30 Hz).
 - **Limits for us:** no stability label, no wrist F/T, wrenches are estimated from the tactile images.
 - **Useful idea:** encode the net wrench per finger over a short time window instead of single taxels.
+
+## TU Dresden `grasp_stability` without images — feasibility (checked 2026-12-17)
+
+Question: can robot, hand and F/T data be loaded without the images, and do they fit the simulation question (Results 7)?
+
+- **Correction:** the trials in the zips are *deflate-compressed* (about 91 % of the original size), not stored as written above.
+- **Partial loading works:** robot, F/T, hand and phase data lie at the start of each HDF5 file. The first 0.33 MB of a trial are enough
+  (instead of ~110 MB). Tested on 40 random trials from 4 zips: 13 MB in 7–9 s. All streams complete, no missing values.
+- **Label:** in 35 of 40 trials also at the start. For the other 5 it is at the file end, which can be decoded on its own (0.3–1.5 MB more). Order of
+  value and name varies → check all labels against the per-object totals in `dataset.csv` (`toolkit.zip`).
+- **Not available this way:** tactile images, camera, audio. So only proprioception vs. proprioception + F/T can be compared.
+- **Fit:** label = object stays in the hand during the 100 mm lift (manual, 47 % stable). 10 000 trials, 200 objects. F/T, arm and hand at
+  ~30 Hz with exact time stamps, occasional gaps up to ~0.4 s. Motion starts 0.03–0.17 s after the `lift` stamp (median ~0.06 s), 95 mm are
+  reached after ~1.0 s → define cut-offs relative to the measured start of motion; 0.2 s of lift = about 6 samples.
+- **Main risk: light objects.** Median weight 0.28 N, F/T noise ~0.1 N per sample and axis. Simulated objects weigh 0.5–3.9 N.
+  Objects above 0.5 N: 3192 trials (71 objects), above 1 N: 1450 trials (32 objects).
+- **Full download:** roughly 4–5 GB of traffic, below 1 GB on disk (estimates).
