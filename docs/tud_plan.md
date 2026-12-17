@@ -46,3 +46,8 @@ objects but a gain for heavy ones would point to sensor resolution as the limit.
 - The 0.1 s age limit also applies to the arm pose. Excluded trials are counted per cut-off.
 - The `manual` label is read through the HDF5 references at the file end, not guessed from strings.
 - Code check with changed future samples: arrays at a cut-off do not depend on anything recorded later.
+
+### Choice of the primary model (2026-12-17, before any `ft` model was trained)
+
+Data: 9999 of 10 000 trials (one label not readable). Trials and successes per object match `dataset.csv` for 199 of 200 objects, the last one lacks only that trial.
+`base` within-object AUROC at c = 0.20 s (9858 trials): simple 0.917, GRU 0.925 → **primary model: GRU**.
