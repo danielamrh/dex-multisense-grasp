@@ -38,3 +38,11 @@ motion**: first sample after the `lift` stamp at which the arm has risen by more
 
 **What to expect.** Half of the objects weigh less than 0.28 N at about 0.1 N sensor noise; simulated objects weigh 0.5–3.9 N. No gain over all
 objects but a gain for heavy ones would point to sensor resolution as the limit. Because the heavy subset is secondary, it would be an indication only.
+
+### Implementation details (fixed 2026-12-17, during the download, before any training)
+
+- If fewer than 3 F/T samples exist in the 0.3 s before the `grasp` phase (recording gap), the last 3 samples before it are used as offset.
+- End-effector angles are unwrapped over time and brought to the same 360° branch in all trials.
+- The 0.1 s age limit also applies to the arm pose. Excluded trials are counted per cut-off.
+- The `manual` label is read through the HDF5 references at the file end, not guessed from strings.
+- Code check with changed future samples: arrays at a cut-off do not depend on anything recorded later.
