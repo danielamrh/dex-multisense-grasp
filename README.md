@@ -7,7 +7,7 @@ Successor to [`dex-manip-rl`](https://github.com/danielamrh/RL_projects) (Allegr
 proprioception only).
 
 > **Status (Dec 2026):** simulation, data generator, training pipeline and first sensor ablation are done.
-> A first test on real-robot data (PoseIt) points in the same direction for force/torque but is not conclusive.
+> On real-robot data (PoseIt) no reliable benefit of force/torque could be shown so far.
 
 ## Task
 
@@ -55,13 +55,18 @@ Full history, including analysis plans, a camera timing bug and corrected claims
 
 ## First check on real data
 
-[PoseIt](https://github.com/Robo-Touch/PoseIt): 1729 real grasps of 26 objects with a 2-finger gripper. Question: does a grasp that looks stable
-survive shaking? Tested on unseen objects, comparing only grasps of the same object.
+[PoseIt](https://github.com/Robo-Touch/PoseIt): 3400 real grasps of 26 objects with a 2-finger gripper. Question: does a grasp that looks stable
+survive shaking? Tested on objects the model has not seen, comparing only grasps of the same object (0.5 = guessing).
 
-- **Wrist F/T:** AUROC rises from 0.56 to 0.60 and 0.64 with two different models. The planned significance criterion is met by only one of
-  them, so this is an indication, not a confirmation.
-- **Pressure arrays:** no gain shown.
-- Prediction is weak overall, and the task differs from the simulation (shaking instead of lifting).
+| AUROC | first half (1729 grasps) | second half (1671 grasps) |
+|---|---|---|
+| gripper opening, force, holding pose | 0.560 | 0.638 |
+| + wrist F/T | 0.643 | 0.637 |
+| difference (95 % CI) | +0.084 [+0.007, +0.145] | **−0.001 [−0.051, +0.048]** |
+
+- **The gain from the first half did not repeat** in the second half, which was evaluated with the same model and a plan fixed before the download.
+- **Pressure arrays** (first half only): no gain shown.
+- The task differs from the simulation (shaking instead of the first moments of the lift), so the simulation result is still untested on real data.
 
 Plan, deviations and all numbers: [`docs/poseit_plan.md`](docs/poseit_plan.md).
 
@@ -118,7 +123,7 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** repeat the force/torque comparison on the unused trials of PoseIt's GelSight archive, later on the TU Dresden
-   grasp-stability dataset (4-finger hand with Digit 360 fingertips).
+1. **Real data:** test the actual simulation question (first moments of the lift) on the TU Dresden grasp-stability dataset
+   (4-finger hand with Digit 360 fingertips, wrist F/T, about 30 Hz).
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.

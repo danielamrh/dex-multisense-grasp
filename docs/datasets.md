@@ -153,7 +153,7 @@ OnRobot Hex wrist F/T. Grasp → move to a holding pose → shake; stability lab
 
 - **Access:** two zips on a public Google Drive, `gelsight.zip` (844 GB) and `weiss.zip` (764 GB), almost only images.
   Range requests work → `scripts/fetch_poseit.py` reads just the small CSVs (88 MB for all 1841 trials of `weiss.zip`).
-  No trial was found in both zips (sample of ~210 trials each).
+  `gelsight.zip`: 1888 further trials (73 MB of CSVs), same streams without pressure. No trial is in both zips.
 - **License:** unclear (README: CC BY-SA 4.0 and MIT badges, LICENSE file: CC0) → treated as CC BY-SA, no data in this repo.
 - **Streams in `weiss.zip`:** F/T ~100 Hz, pressure 2 × 84 taxels ~10 Hz, gripper opening ~10 Hz, phase start times,
   labels, set grip force (5 / 15 / 80 N), target joint angles. Not fetched: `robot.csv` (joint positions and velocities, 1.3 MB

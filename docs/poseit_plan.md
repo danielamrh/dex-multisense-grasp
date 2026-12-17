@@ -128,3 +128,32 @@ protocol, but GelSight fingers instead of pressure arrays. Seen so far: file nam
 
 **Expected limits.** New trials, but the same 26 objects: this tests whether the result repeats in new recordings, not on new objects. If the true
 gain is as large as in B2 (+0.084), the width of the old interval suggests that the test finds it in roughly two of three cases.
+
+## Results C — GelSight archive, 2026-12-17: the F/T gain does **not** repeat
+
+1888 of 1888 trials downloaded and complete, none shared with `weiss.zip`. 1671 usable, none too short. Hard trials: 1325 with 295 failures,
+24 objects with both outcomes.
+
+**Primary: not confirmed.** `ft` − `base` = **−0.001**, 95 % CI [−0.051, +0.048] (`base` 0.638, `ft` 0.637).
+
+| `ft` − `base`, within-object AUROC | hard trials [95 % CI] | all trials [95 % CI] |
+|---|---|---|
+| old data, B2 | +0.084 [+0.007, +0.145] | +0.066 [+0.005, +0.113] |
+| **new data, same model** | **−0.001 [−0.051, +0.048]** | +0.030 [−0.017, +0.072] |
+| new data, GRU | −0.003 [−0.029, +0.023] | +0.019 [−0.003, +0.039] |
+| trained on old, tested on new | +0.002 [−0.058, +0.065] | +0.018 [−0.037, +0.071] |
+| both archives combined | +0.039 [+0.001, +0.071] | +0.045 [+0.015, +0.070] |
+
+Control on the new data: `ft_shake` − `ft` = +0.039 [−0.010, +0.090] (hard), +0.060 [+0.018, +0.107] (all).
+
+**Conclusion**
+- The new data give no sign of an F/T gain for grasps that look stable before shaking; both models and the transfer test agree. The new interval excludes a
+  gain as large as in B2 (+0.084), but not a small one (up to about +0.05).
+- The combined estimate is barely above zero, but it contains the data that suggested the effect. It is not a confirmation.
+- **Overall: no reliable F/T benefit shown on PoseIt.** The indication from B1/B2 was probably at least partly chance. Differences between the
+  archives (soft GelSight fingers instead of pressure arrays, other grasp forces) could also play a role; this cannot be separated here.
+- This does not contradict the simulation result directly. There the gain appears in the first 0.15–0.20 s of the lift. PoseIt asks a different
+  question (surviving shaking), and its one-second time stamps do not allow the simulation's cut-offs. The simulation result is therefore
+  **still untested** on real data.
+
+Both PoseIt archives have now been used. Further analyses on them would be exploratory.
