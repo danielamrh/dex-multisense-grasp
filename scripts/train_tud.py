@@ -6,6 +6,7 @@ Usage:
     python scripts/train_tud.py run                                          # everything (resumable)
     python scripts/train_tud.py run --variants ft --cuts 0.2 --shuffle       # check: about 0.5
     python scripts/train_tud.py eval --model gru|simple [--shuffle]
+    python scripts/train_tud.py run --variants ft_before ft_after --cuts 0.2 0.15   # exploration D, then: split
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ ROOT = Path("data/grasp_stability")
 OUT = Path("outputs/tud")
 FOLDS, REPS, D, H = 5, 5, 32, 64
 MODS = {"base": ("base",), "ft": ("base", "ft")}
+SPLIT = {"ft_before": ("base", "ft"), "ft_after": ("base", "ft")}       # exploration D: F/T split at the lift stamp
 
 
 class Model(nn.Module):
@@ -44,7 +46,20 @@ class Model(nn.Module):
 
 def load(variant: str, cut: float):
     c = ROOT / "cache"
-    return {m: np.load(c / f"{m}_{cut:.2f}.npy") for m in MODS[variant]}, pd.read_csv(c / f"meta_{cut:.2f}.csv")
+    x, meta = {m: np.load(c / f"{m}_{cut:.2f}.npy") for m in (MODS | SPLIT)[variant]}, pd.read_csv(c / f"meta_{cut:.2f}.csv")
+    if variant in SPLIT:
+        x["ft"] = split_ft(x["ft"], meta.start.to_numpy() + cut, variant)
+    return x, meta
+
+
+def split_ft(ft: np.ndarray, end: np.ndarray, part: str) -> np.ndarray:
+    """Split at the lift stamp. end: time of the last grid step after the stamp (s), per trial."""
+    t = end[:, None] - np.arange(ft.shape[1] - 1, -1, -1) / HZ
+    last = (t <= 0).sum(1) - 1                               # last step before the stamp
+    assert (last >= 0).all()
+    ref = ft[np.arange(len(ft)), last][:, None]
+    before = np.where((t <= 0)[..., None], ft, ref)
+    return before if part == "ft_before" else ft - before
 
 
 def fold_of(objects: np.ndarray, rep: int) -> np.ndarray:
@@ -170,17 +185,48 @@ def evaluate(model: str, out: Path, boot: int = 5000) -> None:
     print(t.round(3).to_string(index=False))
 
 
+def compare_split(boot: int = 5000) -> None:
+    """Exploration D: within-object AUROC of base, ft and both parts of the F/T signal."""
+    objs = np.sort(pd.read_csv(ROOT / "dataset.csv").object_name.to_numpy(str))
+    W = np.random.default_rng(0).multinomial(len(objs), np.ones(len(objs)) / len(objs), boot)
+    W = np.concatenate([np.ones((1, len(objs)), int), W])
+    rows = []
+    for model in ("gru", "simple"):
+        for cut in (0.15, 0.2):
+            meta = pd.read_csv(ROOT / "cache" / f"meta_{cut:.2f}.csv")
+            obj = meta.object.to_numpy(str)
+            for sn, s in {"all": np.ones(len(meta), bool), "heavy": (meta.weight_n > 0.5).to_numpy(), "light": (meta.weight_n <= 0.5).to_numpy()}.items():
+                S = {}
+                for v in (*MODS, *SPLIT):
+                    A, w = np.zeros(len(objs)), np.zeros(len(objs))
+                    for r in range(REPS):
+                        p, y = np.load(OUT / "main" / f"{model}_{v}_{cut:.2f}_r{r}.npy")
+                        for o, (a, ww) in within(p[s], y[s], obj[s]).items():
+                            j = np.searchsorted(objs, o)
+                            A[j], w[j] = A[j] + a / REPS, ww
+                    S[v] = (W * w * A).sum(1) / (W * w).sum(1)
+                for a, b in (("ft", "base"), ("ft_before", "base"), ("ft_after", "base"), ("ft", "ft_before"), ("ft", "ft_after"), ("ft_before", "ft_after")):
+                    d = S[a] - S[b]
+                    lo, hi = np.percentile(d[1:], [2.5, 97.5])
+                    rows.append({"model": model, "cut": cut, "subset": sn, "a": a, "b": b, "auroc_a": S[a][0], "auroc_b": S[b][0], "diff": d[0], "lo95": lo, "hi95": hi})
+    t = pd.DataFrame(rows)
+    t.to_csv(OUT / "main" / "split.csv", index=False)
+    print(t.round(3).to_string(index=False))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["build", "run", "eval"])
+    ap.add_argument("cmd", choices=["build", "run", "eval", "split"])
     ap.add_argument("--model", choices=["gru", "simple"], nargs="+", default=["simple", "gru"])
-    ap.add_argument("--variants", nargs="+", choices=list(MODS), default=list(MODS))
+    ap.add_argument("--variants", nargs="+", choices=[*MODS, *SPLIT], default=list(MODS))
     ap.add_argument("--cuts", type=float, nargs="+", default=[0.2, 0.15, 0.0, 0.1, 0.3, 0.5, 1.0])
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--shuffle", action="store_true")
     a = ap.parse_args()
     if a.cmd == "build":
         return build(ROOT, ROOT / "cache")
+    if a.cmd == "split":
+        return compare_split()
     out = OUT / ("shuffled" if a.shuffle else "main")
     out.mkdir(parents=True, exist_ok=True)
     if a.cmd == "eval":

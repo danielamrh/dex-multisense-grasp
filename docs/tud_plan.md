@@ -102,3 +102,19 @@ Within-object AUROC; `ft` − `base` with 95 % CI. Time counts from the measured
   when the arm has risen by 1 mm. This points to forces from closing the hand and contact with the table rather than the lifted weight.
   Not tested directly. So the size of the gain matches simulation, the explanation probably does not.
 - **Weight:** the GRU shows no gain for heavy objects at any cut-off, the simple model shows one at every cut-off. Still no statement possible.
+
+## Exploration D — where does the F/T gain come from? (fixed 2026-12-17, before training)
+
+Exploratory: the data and the overall `ft` result are already known, so this gives indications, not a confirmation.
+
+The F/T channels are split at the `lift` stamp (command to lift; the arm moves 0.03–0.1 s later). Both parts together contain the full signal:
+
+| Variant | F/T input (besides `base`) |
+|---|---|
+| `ft_before` | wrench up to the `lift` stamp, afterwards frozen at its last value |
+| `ft_after` | zero up to the `lift` stamp, afterwards only the change since then |
+
+Cut-offs 0.15 and 0.20 s, GRU (main) and simple model, folds, seeds and settings as before. The 2 s window covers about the last 1.8 s before the stamp, i.e. the end of
+closing and holding, not the first contact. Reported: within-object AUROC difference to `base` and to `ft`, 95 % CI from the bootstrap over objects.
+
+Reading: gain mainly in `ft_before` → grasp and table contact forces; mainly in `ft_after` → load during the lift; in both → shared or redundant information.
