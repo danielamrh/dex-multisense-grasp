@@ -200,3 +200,17 @@ Question: can robot, hand and F/T data be loaded without the images, and do they
 - **Main risk: light objects.** Median weight 0.28 N, F/T noise ~0.1 N per sample and axis. Simulated objects weigh 0.5–3.9 N.
   Objects above 0.5 N: 3192 trials (71 objects), above 1 N: 1450 trials (32 objects).
 - **Full download:** roughly 4–5 GB of traffic, below 1 GB on disk (estimates).
+
+## TU Dresden — tactile images without the whole file (checked 2026-12-17)
+
+- **Layout:** per Digit 360 fingertip (index, middle, ring, thumb) one block of ~305 JPEG frames (690×690, ~25 Hz, 41–48 kB each), stored one after
+  another in the HDF5 file (~14 MB per finger). The JPEG header (609 bytes) is the same for all frames and fingers. Also per finger: static pressure
+  (~16 or ~7 Hz), two 100 Hz "pressure_ap" channels (hex strings), IMU (only some fingers), audio.
+- **Jumping into the compressed file works:** decoding can start at a deflate block boundary anywhere (tested at 25 places of one trial, compared with the local copy).
+- **But the first ~1 MB is incomplete:** 4–9 % of the bytes refer to the unknown 32 kB before the start point, and in JPEG data these references chain on.
+  The missing bytes are not only the black background but also image content, so they cannot be reconstructed from the surrounding data.
+  After about 1 MB of lead-in all bytes are known and the frames are exact.
+- **Cost estimate:** per finger ~1 MB lead-in + ~45 kB per frame + a few small probes to find the right place. With 0.5–1 s of frames before the cut-off:
+  about 2–3 MB per finger, **8–11 MB per trial**: ~10 GB for 1000 trials, ~100 GB for all 10 000. Little disk space if frames are reduced right away.
+- **Not finished:** fingertip pressure tables (between the image blocks) were not tested; the search for block starts gets very slow inside the audio data
+  and would need a faster implementation.
