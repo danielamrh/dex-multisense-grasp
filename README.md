@@ -1,13 +1,14 @@
 # dex-multisense-grasp
 
 Which sensors help a dexterous robot hand notice early that a grasp will fail? This project measures what **vision,
-IMU, tactile and wrist force/torque** sensing add on top of proprioception, in a MuJoCo simulation with an Allegro hand.
+IMU, tactile and wrist force/torque** sensing add on top of proprioception, in a MuJoCo simulation with an Allegro hand,
+and checks the main finding on real robot data.
 
 Successor to [`dex-manip-rl`](https://github.com/danielamrh/RL_projects) (Allegro hand, webcam demos → BC → SAC,
 proprioception only).
 
 > **Status (Dec 2026):** simulation, data generator, training pipeline and first sensor ablation are done.
-> On real-robot data (PoseIt) no reliable benefit of force/torque could be shown so far.
+> The small benefit of wrist force/torque found in simulation is confirmed on 10 000 real lifts with a 4-finger hand.
 
 ## Task
 
@@ -53,7 +54,26 @@ sensor noise, two object shapes, one scripted lift motion, and taxels only on th
 Full history, including analysis plans, a camera timing bug and corrected claims:
 [`docs/ablation_plan.md`](docs/ablation_plan.md).
 
-## First check on real data
+## Results (real robot)
+
+[TU Dresden grasp stability](https://doi.org/10.25532/OPARA-1588): 10 000 grasps of 200 objects with a 4-finger hand. Same question as in simulation:
+does the object stay in the hand during the lift? Tested on objects the model has not seen, comparing only grasps of the same object (0.5 = guessing).
+
+| AUROC | 0.15 s | 0.20 s |
+|---|---|---|
+| Proprioception | 0.916 | 0.925 |
+| + wrist F/T | **0.923** | **0.932** |
+| difference (97.5 % CI) | +0.007 [+0.004, +0.011] | +0.007 [+0.004, +0.010] |
+
+- **Wrist force/torque helps on real data too, but only a little.** Plan and model were fixed before any force/torque model was trained.
+  With the metric used in simulation the gain is +0.010 at both times, almost the same as there.
+- **The reason is probably a different one:** on the real robot the gain is already there when the lift begins and shrinks later (+0.003 after 1 s), in simulation it
+  appeared only once the load acted. Forces from closing the hand may be the source; this is not tested yet.
+- Only robot, hand and F/T data were used. The tactile images of the dataset were not evaluated.
+
+Plan and all numbers: [`docs/tud_plan.md`](docs/tud_plan.md).
+
+### A different task: shaking
 
 [PoseIt](https://github.com/Robo-Touch/PoseIt): 3400 real grasps of 26 objects with a 2-finger gripper. Question: does a grasp that looks stable
 survive shaking? Tested on objects the model has not seen, comparing only grasps of the same object (0.5 = guessing).
@@ -66,7 +86,7 @@ survive shaking? Tested on objects the model has not seen, comparing only grasps
 
 - **The gain from the first half did not repeat** in the second half, which was evaluated with the same model and a plan fixed before the download.
 - **Pressure arrays** (first half only): no gain shown.
-- The task differs from the simulation (shaking instead of the first moments of the lift), so the simulation result is still untested on real data.
+- The task differs from the simulation and the TU Dresden data: shaking instead of the first moments of the lift.
 
 Plan, deviations and all numbers: [`docs/poseit_plan.md`](docs/poseit_plan.md).
 
@@ -104,6 +124,7 @@ python scripts/compare_variants.py --cache data/sim_a/test2/cache --fresh --root
 
 Data generation and training can be interrupted: the same command skips finished episodes and runs. Vision variants
 need a GPU to be practical, see [`notebooks/kaggle_vision_ablation.ipynb`](notebooks/kaggle_vision_ablation.ipynb).
+TU Dresden (about 4.4 GB of traffic, 0.4 GB on disk): `scripts/fetch_grasp_lowdim.py`, then `scripts/train_tud.py build`, `run`, `eval`.
 PoseIt: `scripts/fetch_poseit.py`, `scripts/build_poseit.py`, `scripts/train_poseit.py`. All simulation variants are listed in [`src/dexsense/variants.py`](src/dexsense/variants.py).
 
 ## Layout
@@ -113,7 +134,7 @@ docs/            experiment log, dataset survey, literature
 src/dexsense/
   sim/           MuJoCo scene, scripted grasp, randomization, sensor recorder
   data/          training cache and PyTorch dataset (sensor noise, cut-off)
-  datasets/      loader for real data (PoseIt)
+  datasets/      loader for real data (TU Dresden, PoseIt)
   models/        encoders per sensor + GRU fusion
   variants.py    sensor combinations
 scripts/         generate, cache, train, compare, inspect
@@ -123,7 +144,7 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** test the actual simulation question (first moments of the lift) on the TU Dresden grasp-stability dataset
-   (4-finger hand with Digit 360 fingertips, wrist F/T, about 30 Hz).
+1. **Real data:** find out where the force/torque gain comes from (closing the hand, contact with the table or the lifted weight), then
+   add the Digit 360 tactile images of the same dataset.
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.

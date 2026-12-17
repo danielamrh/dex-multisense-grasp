@@ -81,3 +81,24 @@ Secondary (95 % CI, descriptive):
   before the lift are a possible source; not tested.
 - Proprioception alone is already strong (0.92), which leaves little room.
 - The "up to 0.5 N" subset is the complement of the planned one and was added to the evaluation script before training.
+
+## Results C — all cut-offs (2026-12-17, secondary, descriptive)
+
+Within-object AUROC; `ft` − `base` with 95 % CI. Time counts from the measured start of motion (arm 1 mm higher).
+
+| Cut-off | GRU `base` | GRU `ft` | GRU all | GRU > 0.5 N | GRU ≤ 0.5 N | Simple all | Simple > 0.5 N |
+|---|---|---|---|---|---|---|---|
+| 0.00 s | 0.899 | 0.908 | +0.009 [+0.004, +0.013] | −0.006 [−0.016, +0.005] | +0.015 [+0.010, +0.020] | +0.022 [+0.018, +0.027] | +0.030 [+0.022, +0.039] |
+| 0.10 s | 0.900 | 0.910 | +0.010 [+0.006, +0.014] | +0.004 [−0.004, +0.013] | +0.013 [+0.009, +0.017] | +0.017 [+0.013, +0.021] | +0.019 [+0.011, +0.027] |
+| 0.15 s | 0.916 | 0.923 | +0.007 [+0.004, +0.010] | +0.001 [−0.005, +0.007] | +0.010 [+0.007, +0.014] | +0.008 [+0.005, +0.010] | +0.013 [+0.008, +0.018] |
+| 0.20 s | 0.925 | 0.932 | +0.007 [+0.004, +0.010] | −0.002 [−0.007, +0.004] | +0.011 [+0.008, +0.014] | +0.003 [+0.001, +0.004] | +0.004 [+0.002, +0.006] |
+| 0.30 s | 0.944 | 0.949 | +0.005 [+0.003, +0.008] | −0.002 [−0.006, +0.003] | +0.008 [+0.005, +0.011] | +0.002 [+0.001, +0.003] | +0.004 [+0.002, +0.006] |
+| 0.50 s | 0.961 | 0.965 | +0.004 [+0.002, +0.007] | −0.002 [−0.005, +0.002] | +0.007 [+0.004, +0.010] | +0.001 [+0.000, +0.002] | +0.002 [+0.001, +0.003] |
+| 1.00 s | 0.975 | 0.978 | +0.003 [+0.001, +0.005] | +0.001 [−0.002, +0.003] | +0.005 [+0.002, +0.007] | +0.002 [+0.001, +0.003] | +0.004 [+0.002, +0.006] |
+
+- **The gain is there from the very start of motion and shrinks later**, in both models. Proprioception catches up as the lift goes on
+  (0.90 → 0.98); late cut-offs partly see the drop itself.
+- **Different from simulation:** there, F/T added nothing at lift start and the benefit appeared once the load acted. Here most of it is already present
+  when the arm has risen by 1 mm. This points to forces from closing the hand and contact with the table rather than the lifted weight.
+  Not tested directly. So the size of the gain matches simulation, the explanation probably does not.
+- **Weight:** the GRU shows no gain for heavy objects at any cut-off, the simple model shows one at every cut-off. Still no statement possible.
