@@ -145,3 +145,28 @@ Difference in within-object AUROC with 95 % CI:
 - **Heavy objects, GRU:** only the change during the lift tends to help (+0.004 [0.000, +0.009] / [0.000, +0.008]), the forces before do not. This would fit the load
   explanation from simulation, but the interval touches zero, it is one of many subsets, and the simple model shows the opposite.
 - Not separable here: forces from closing, contact with the table, and slow sensor drift between trials. The window does not contain the first contact.
+
+## Experiment E — do fingertip tactile images add to proprioception + F/T? (fixed 2026-12-18, before downloading images)
+
+**Data.** 800 trials: per object 2 stable and 2 failed grasps, drawn at random (seed 0, `data/grasp_stability/tactile_subset.csv`; all 200 objects have both outcomes).
+From each trial the Digit 360 frames of all 4 fingertips from 0.6 s before the `lift` stamp until 0.25 s after the start of motion, read from the zips
+without the rest of the file ([`datasets.md`](datasets.md)). The selection uses the labels only to balance the outcomes per object.
+
+**Baseline.** The out-of-fold logits of the GRU `ft` (and `base`) model at c = 0.20 s from Experiment C, mean over the 5 repeats. Each trial's logit comes from
+a model that never saw its object, so the baseline already uses all 10 000 trials.
+
+**Tactile features** (fixed now, 68 values). Per finger, frames converted to grayscale and reduced to 64 × 64:
+- change during the lift: mean absolute difference between the newest frame at the cut-off and the newest frame at the `lift` stamp, on a 4 × 4 grid (16 values)
+- change while holding: mean absolute difference between the frames at the `lift` stamp and 0.5 s before it (1 value)
+
+**Model.** Logistic regression (C = 0.1, standardized), object-wise 5-fold CV on the 800 trials, 5 repeats.
+
+| Comparison | Role |
+|---|---|
+| [`ft` logit, tactile] − [`ft` logit] at 0.20 s | **primary**, within-object AUROC, 95 % CI from the bootstrap over objects |
+| same at 0.15 s; [`base` logit, tactile] − [`base` logit]; pooled AUROC | secondary |
+| tactile features shuffled within object | check, gain about 0 |
+
+**Exclusions:** frames missing or older than 0.1 s at the cut-off or at the `lift` stamp, or trial not in Experiment C at that cut-off. Counted and reported.
+
+**Power.** With 800 trials only gains of roughly 0.01–0.02 AUROC or more can be seen. A gain as small as the F/T one (0.007) may be missed.
