@@ -171,4 +171,4 @@ a model that never saw its object, so the baseline already uses all 10 000 trial
 
 **Power.** With 800 trials only gains of roughly 0.01–0.02 AUROC or more can be seen. A gain as small as the F/T one (0.007) may be missed.
 
-**Status of Experiment E (2026-12-18):** not run. Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.
+**Status of Experiment E (2026-12-18):** not run, and dropped (decision 2026-12-18). Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.

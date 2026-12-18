@@ -144,6 +144,7 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** add the Digit 360 tactile images of the TU Dresden dataset, which was not possible with the small download.
+1. **Real data:** the Digit 360 tactile images of the TU Dresden dataset were not evaluated: loading them without the whole files costs
+   20–30 MB per trial (see [`docs/datasets.md`](docs/datasets.md)), decided 2026-12-18 not to pursue.
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.
