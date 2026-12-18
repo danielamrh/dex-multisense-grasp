@@ -29,3 +29,27 @@ bootstrap over episodes (5000 resamples). Confirmed if the CI is above zero.
 **What to expect.** The regrasp has about the same success rate as a first grasp, so a policy can only gain where it
 replaces likely failures. An AUROC difference of 0.01 may change the success rate by well under one percentage point;
 the comparison may be inconclusive even with 3000 episodes.
+
+## Results F (2026-12-18)
+
+3000 episodes, 50.4 % successful without regrasp. AUROC on these episodes: `proprio_reg` 0.944 / 0.956, `ft_reg` 0.961 / 0.967 (0.15 / 0.20 s).
+
+![success rate over share of regrasps](figures/regrasp_curves.png)
+
+| Share regrasped (0.15 s) | never | random | proprio | proprio + F/T | perfect choice |
+|---|---|---|---|---|---|
+| 20 % | 50.4 % | 47.7 % | 55.5 % | 55.3 % | 64.2 % |
+| 40 % | 50.4 % | 45.0 % | 60.1 % | 60.1 % | 64.2 % |
+| 60 % | 50.4 % | 42.4 % | 56.8 % | 56.9 % | 64.2 % |
+| 100 % | — | 38.7 % | 38.7 % | 38.7 % | — |
+
+- **The early warning works:** regrasping the 40 % most likely failures raises the success rate from 50.4 % to 60.1 %
+  (random choice of the same share: 45.0 %). The best share is about 40–45 %, close to the threshold policy "regrasp if p < 0.5" (59.4 % / 60.0 %).
+- **Primary comparison: not confirmed.** `ft_reg` − `proprio_reg` at 0.15 s, 40 %: **0.0 percentage points [−0.5, +0.4]**.
+  At 0.20 s +0.1 [−0.4, +0.6]. The AUROC gain of F/T (+0.017 here) does not show up as more successful grasps.
+- **Why:** the regrasp itself is weak. It succeeds in 39 % of cases, after a first failure only in 28 % (the object was hard to grasp
+  and is often displaced on release), after a first success in 49 %. Both predictors find nearly the same failures; the cases where
+  they disagree are borderline and gain little either way. "Perfect choice" (64 %) flattens after 15 % because the remaining
+  failures would fail again.
+- **Limit:** the second attempt is just another random grasp. A regrasp that uses what went wrong (e.g. tighter closure, re-centering)
+  would make every caught failure worth more, and could make the predictor quality matter more.

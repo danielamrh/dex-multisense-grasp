@@ -54,6 +54,17 @@ sensor noise, two object shapes, one scripted lift motion, and taxels only on th
 Full history, including analysis plans, a camera timing bug and corrected claims:
 [`docs/ablation_plan.md`](docs/ablation_plan.md).
 
+## Using the warning: abort and regrasp (simulation)
+
+At 0.15 s after lift start the robot aborts the grasps its predictor considers most likely to fail, puts the object down and grasps again
+(3000 new episodes, plan fixed before the run: [`docs/regrasp_plan.md`](docs/regrasp_plan.md)).
+
+![success rate over share of regrasps](docs/figures/regrasp_curves.png)
+
+- **Regrasping the 40 % most likely failures raises the success rate from 50 % to 60 %** (random choice: 45 %).
+- **Wrist F/T makes no difference here** (0.0 percentage points, 95 % CI [−0.5, +0.4]) although it predicts slightly better: the regrasp
+  succeeds in only 28 % of the caught failures, so small gains in prediction quality hardly matter.
+
 ## Results (real robot)
 
 [TU Dresden grasp stability](https://doi.org/10.25532/OPARA-1588): 10 000 grasps of 200 objects with a 4-finger hand. Same question as in simulation:
