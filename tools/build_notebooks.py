@@ -130,6 +130,53 @@ print(pd.read_csv(f"{RUNS}/{TAG}/summary.csv").to_string(index=False))
 ]
 
 
+TACTILE = [
+    md(f"""
+# Experiment E · fingertip tactile frames from the TU Dresden dataset
+
+Downloads 800 whole trials of the TU Dresden grasp-stability dataset ([DOI 10.25532/OPARA-1588](https://doi.org/10.25532/OPARA-1588),
+CC BY-NC-ND 4.0) directly from the TU Dresden server, keeps only the four Digit 360 fingertip images around the lift
+(96 x 96) and drops everything else. About 85 GB are downloaded here, the output is about 0.8 GB.
+Plan: `docs/tud_plan.md`, Experiment E. Code: [github.com/{GH}](https://github.com/{GH}).
+
+**Before running**
+1. *Settings -> Internet -> on*. No GPU needed (*Accelerator: None*).
+2. *Save Version -> Save & Run All* (runs in the background, up to 12 h).
+3. If it stops early: attach the output of that version as input, set `RESUME_FROM`, run again. Finished trials are skipped.
+
+Bring results home: download `tactile.zip` from the version's output and unzip it into `data/grasp_stability/` locally
+(the zip contains `tactile_full/`). **Keep the output private** (license: no redistribution of derived data).
+"""),
+    code("""
+REPO_DIR = "/kaggle/working/repo"
+OUT = "/kaggle/working/tactile_full"
+RESUME_FROM = None          # e.g. "/kaggle/input/<earlier-output>/tactile_full"
+WORKERS = 6
+"""),
+    code(f"""
+import os, shutil, subprocess, sys
+if not os.path.exists(REPO_DIR):
+    subprocess.run(["git", "clone", "-q", "https://github.com/{GH}.git", REPO_DIR], check=True)
+if RESUME_FROM and not os.path.exists(OUT):
+    shutil.copytree(RESUME_FROM, OUT)
+print(subprocess.run(["git", "-C", REPO_DIR, "log", "--oneline", "-1"], capture_output=True, text=True).stdout)
+"""),
+    code("""
+import subprocess, sys
+p = subprocess.run([sys.executable, "-u", f"{REPO_DIR}/scripts/extract_tactile_full.py", "--trials", f"{REPO_DIR}/docs/tactile_subset_trials.txt",
+                    "--out", OUT, "--workers", str(WORKERS)])
+print("exit code", p.returncode)
+"""),
+    code("""
+import glob, shutil
+n = len([p for p in glob.glob(f"{OUT}/*/*.npz") if not p.endswith(".tmp.npz")])
+print(n, "trials extracted")
+shutil.make_archive("/kaggle/working/tactile", "zip", "/kaggle/working", "tactile_full")
+shutil.rmtree(REPO_DIR, ignore_errors=True)
+"""),
+]
+
+
 def write(name, cells):
     nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                                        "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
@@ -140,3 +187,4 @@ def write(name, cells):
 
 if __name__ == "__main__":
     write("kaggle_vision_ablation", VISION_ABLATION)
+    write("kaggle_tactile_frames", TACTILE)

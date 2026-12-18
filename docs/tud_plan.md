@@ -171,4 +171,8 @@ a model that never saw its object, so the baseline already uses all 10 000 trial
 
 **Power.** With 800 trials only gains of roughly 0.01–0.02 AUROC or more can be seen. A gain as small as the F/T one (0.007) may be missed.
 
-**Status of Experiment E (2026-12-18):** not run, and dropped (decision 2026-12-18). Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.
+**Status of Experiment E (2026-12-18):** not run, and dropped (decision 2026-12-18).
+**Resumed 2026-12-18 on Kaggle:** whole trials are downloaded in the cloud and only the frames around the lift are kept
+(`scripts/extract_tactile_full.py`, `notebooks/kaggle_tactile_frames.ipynb`). Same 800 trials (`docs/tactile_subset_trials.txt`, names only),
+same features, models and comparisons as fixed above. Only change: frames are kept from 0.65 s before to 0.6 s after the `lift` stamp,
+which contains the planned window for every trial (start of motion at most 0.34 s). Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.
