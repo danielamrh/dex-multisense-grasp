@@ -214,3 +214,12 @@ Question: can robot, hand and F/T data be loaded without the images, and do they
   about 2–3 MB per finger, **8–11 MB per trial**: ~10 GB for 1000 trials, ~100 GB for all 10 000. Little disk space if frames are reduced right away.
 - **Not finished:** fingertip pressure tables (between the image blocks) were not tested; the search for block starts gets very slow inside the audio data
   and would need a faster implementation.
+
+### Update 2026-12-18: loader built, cost too high
+
+`scripts/fetch_tactile.py` finds each finger's image block through the audio references in the file start (the image block ends ~90 kB before the
+audio), reads the frame table (address, size, time of every frame) and decodes the frames around the lift.
+- **Correctness:** thumb of `apple/20260415_112100`: all 26 frames and all time stamps byte-identical with the local copy.
+- **Cost:** the unknown bytes after a jump die out only after 1 MB (index, middle) up to more than 4.4 MB (ring, thumb). The thumb alone cost 19 MB
+  (including retries); for the ring even 4.4 MB of lead-in were not enough. Estimate: 20–30+ MB per trial instead of the planned 8–11 MB, i.e. 16–24 GB
+  for 800 trials. Experiment E was therefore **not run**; the 10 GB limit would allow only about 300–500 trials.

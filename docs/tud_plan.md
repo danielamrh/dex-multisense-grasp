@@ -170,3 +170,5 @@ a model that never saw its object, so the baseline already uses all 10 000 trial
 **Exclusions:** frames missing or older than 0.1 s at the cut-off or at the `lift` stamp, or trial not in Experiment C at that cut-off. Counted and reported.
 
 **Power.** With 800 trials only gains of roughly 0.01–0.02 AUROC or more can be seen. A gain as small as the F/T one (0.007) may be missed.
+
+**Status of Experiment E (2026-12-18):** not run. Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.
