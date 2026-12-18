@@ -1,0 +1,84 @@
+"""Experiment F: grasps with a regrasp branch (docs/regrasp_plan.md).
+
+Every episode runs as in Experiment A (same recorder, no camera). At 0.15 s and 0.20 s after lift start the full simulation
+state is copied; from each copy a second branch aborts the lift, puts the object down, opens the hand and grasps again
+with new random grasp errors at the object's current position. The first run gives the label "without regrasp",
+the branches give the labels "with regrasp at c". Per episode: ep_XXXXX.npz (as generate_dataset.py) + ep_XXXXX.json.
+
+Usage:
+    python scripts/generate_retry.py --out data/sim_a/retry --start 5000 --n 1500 --workers 7
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from dexsense.sim.grasp import GraspEpisode
+from dexsense.sim.randomize import sample_episode
+from dexsense.sim.recorder import EpisodeRecorder
+from dexsense.sim.scene import SceneConfig
+
+SEED_BASE = 1_000_000            # as generate_dataset.py; episodes 0-2999 = v1, 3000-4499 = test2
+RETRY_SEED = 100_000_000         # grasp errors of the second attempt: sample_episode(seed + RETRY_SEED).grasp
+CUTS = (0.15, 0.20)
+
+
+def run_one(args: tuple[int, str]) -> dict:
+    i, out = args
+    path = Path(out) / f"ep_{i:05d}.npz"
+    meta_path = path.with_suffix(".json")
+    if path.exists() and meta_path.exists():
+        return json.loads(meta_path.read_text())
+    seed = SEED_BASE + i
+    spec = sample_episode(seed)
+    ep = GraspEpisode(SceneConfig(obj=spec.obj), spec.grasp)
+    rec = EpisodeRecorder(ep.m, ep.t0, ep.act, render=False)
+    try:
+        r = ep.run(rec, snap_at=CUTS)
+        arrays = rec.arrays()
+    finally:
+        rec.close()
+    again = sample_episode(seed + RETRY_SEED).grasp
+    retry = {c: ep.retry(s, again) for c, s in r["snapshots"].items()}
+    np.savez_compressed(path, **arrays, label=np.int8(r["label"]))
+    row = {"episode": i, **spec.flat(), "label": r["label"], "rise": r["rise"], "rise_lift_end": r["rise_lift_end"],
+           **{f"t_{k}": v for k, v in r["phase_t"].items()},
+           "table_contact_steps": int(sum(r["table_contact"].values())), "n_cam": 0, "bytes": path.stat().st_size,
+           **{f"retry_label_{c:.2f}": v["label"] for c, v in retry.items()},
+           **{f"retry_rise_{c:.2f}": v["rise"] for c, v in retry.items()},
+           **{f"retry_moved_{c:.2f}": v["moved"] for c, v in retry.items()}}
+    meta_path.write_text(json.dumps(row))
+    return row
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--n", type=int, required=True)
+    ap.add_argument("--start", type=int, default=5000)
+    ap.add_argument("--workers", type=int, default=7)
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    jobs = [(i, str(a.out)) for i in range(a.start, a.start + a.n)]
+    t, rows = time.time(), []
+    with Pool(a.workers) as pool:
+        for k, row in enumerate(pool.imap_unordered(run_one, jobs, chunksize=2), 1):
+            rows.append(row)
+            if k % 50 == 0 or k == len(jobs):
+                el = time.time() - t
+                print(f"{k}/{len(jobs)}  {el / 60:.1f} min  eta {(len(jobs) - k) * el / k / 60:.1f} min", flush=True)
+    df = pd.DataFrame([json.loads(p.read_text()) for p in sorted(a.out.glob("ep_*.json"))]).sort_values("episode")
+    df.to_csv(a.out / "index.csv", index=False)
+    print(f"{len(df)} episodes; success without regrasp {df.label.mean():.3f}; "
+          + "; ".join(f"after regrasp at {c:.2f} s {df[f'retry_label_{c:.2f}'].mean():.3f}" for c in CUTS))
+
+
+if __name__ == "__main__":
+    main()

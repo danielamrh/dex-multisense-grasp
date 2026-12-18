@@ -51,7 +51,7 @@ def _window_idx(t: np.ndarray, t_start: float, n: int, hz: int) -> np.ndarray:
 
 
 def build_cache(root: Path, out: Path | None = None, split=(0.7, 0.15, 0.15), seed: int = 0,
-                index: Path | None = None) -> Path:
+                index: Path | None = None, cam: bool = True) -> Path:
     root = Path(root)
     out = Path(out) if out else root / "cache"
     out.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,8 @@ def build_cache(root: Path, out: Path | None = None, split=(0.7, 0.15, 0.15), se
         parts["train"] += ids[:a].tolist(); parts["val"] += ids[a:b].tolist(); parts["test"] += ids[b:].tolist()
     (out / "split.json").write_text(json.dumps({k: sorted(v) for k, v in parts.items()}))
     (out / "info.json").write_text(json.dumps({"pre": PRE, "post": POST, "hz": HZ, "cam_px": CAM_PX, "n": n}))
-    build_cam_cache(root, out)
+    if cam:
+        build_cam_cache(root, out)
     return out
 
 

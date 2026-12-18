@@ -113,13 +113,17 @@ class GraspEpisode:
         return False
 
     # --- run ------------------------------------------------------------------------------------
-    def run(self, recorder=None) -> dict:
-        """Run the scripted episode. `recorder(phase_idx, model, data)` is called after every physics step."""
+    def run(self, recorder=None, snap_at: tuple[float, ...] = ()) -> dict:
+        """Run the scripted episode. `recorder(phase_idx, model, data)` is called after every physics step.
+
+        snap_at: times after lift start (s) at which a copy of the full simulation state is kept in
+        result["snapshots"], e.g. to branch off a regrasp (see `retry`). Copies do not change the run."""
         m, d, p = self.m, self.d, self.p
         grasp = self.grasp_palm_pose()
         above = grasp + np.array([0, 0, 0.08])
         start = np.array([0.0, 0.0, self.cfg.mount_height])
-        phase_t, table_contact = {}, {}
+        phase_t, table_contact, snaps = {}, {}, {}
+        snap_steps = {int(round(c / m.opt.timestep)) - 1: c for c in snap_at}
 
         def step_phase(k, dur, fn):
             name = PHASES[k]
@@ -132,6 +136,10 @@ class GraspEpisode:
                 table_contact[name] += self._hand_table_contact()
                 if recorder is not None:
                     recorder(k, m, d)
+                if name == "lift" and i in snap_steps:
+                    snap = mujoco.MjData(m)
+                    mujoco.mj_copyData(snap, m, d)
+                    snaps[snap_steps[i]] = snap
 
         step_phase(0, DURATION["reach"], lambda a: self._mount_target(start + a * (above - start), p.yaw * a))
         step_phase(1, DURATION["descend"], lambda a: self._mount_target(above + a * (grasp - above), p.yaw))
@@ -146,4 +154,64 @@ class GraspEpisode:
         in_hand = any(self._touching(f"{f}_tip") for f in FINGERS)
         label = int(rise > 0.5 * LIFT and in_hand)
         return {"label": label, "rise": float(rise), "rise_lift_end": float(lift_end_rise),
-                "phase_t": phase_t, "table_contact": table_contact, "grasp_palm": grasp}
+                "phase_t": phase_t, "table_contact": table_contact, "grasp_palm": grasp, "snapshots": snaps}
+
+    def retry(self, snap: mujoco.MjData, params: GraspParams) -> dict:
+        """Abort the lift from a snapshot and grasp again: lower the object, open the hand, lift the palm clear,
+        then a new scripted grasp at the object's current position (perception is assumed, as for the first grasp)
+        with new grasp errors `params`. Label as in `run`, relative to the object's resting height after release."""
+        m = self.m
+        d = mujoco.MjData(m)
+        mujoco.mj_copyData(d, m, snap)
+        old = self.p
+        cur = np.array([d.ctrl[self.act[a]] for a in ("mount_x", "mount_y", "mount_z")]) + np.array([0, 0, self.cfg.mount_height])
+        yaw0 = float(d.ctrl[self.act["mount_yaw"]])
+        down = cur.copy()
+        down[2] = self.grasp_palm_pose()[2]                       # back to the height of the first grasp
+        clear = down + np.array([0, 0, 0.08])
+
+        def steps(dur, fn):
+            n = int(round(dur / m.opt.timestep))
+            for i in range(n):
+                fn(i / max(n - 1, 1))
+                mujoco.mj_step(m, d)
+
+        def mount(xyz, yaw):
+            h0 = self.cfg.mount_height
+            for ax, v in zip(("mount_x", "mount_y", "mount_z"), (xyz[0], xyz[1], xyz[2] - h0)):
+                d.ctrl[self.act[ax]] = v
+            d.ctrl[self.act["mount_yaw"]] = yaw
+
+        def fingers(c):
+            for j, v in finger_targets(c).items():
+                d.ctrl[self.act[j]] = v
+
+        steps(0.4, lambda a: mount(cur + a * (down - cur), yaw0))
+        steps(0.5, lambda a: fingers(old.closure * (1 - a)))
+        steps(0.5, lambda a: mount(down + a * (clear - down), yaw0))
+        steps(0.3, lambda a: None)
+        obj_rest = d.sensor("object_pos").data.copy()
+        # new grasp at the current object position
+        self.p, obj0 = params, self.obj0
+        self.obj0 = obj_rest
+        try:
+            grasp = self.grasp_palm_pose()
+        finally:
+            self.p, self.obj0 = old, obj0
+        above = grasp + np.array([0, 0, 0.08])
+        steps(1.0, lambda a: mount(clear + a * (above - clear), yaw0 + a * (params.yaw - yaw0)))
+        steps(DURATION["descend"], lambda a: mount(above + a * (grasp - above), params.yaw))
+        steps(DURATION["grasp"], lambda a: fingers(params.closure * min(1.0, 1.5 * a)))
+        lifted = grasp + np.array([0, 0, LIFT])
+        steps(DURATION["lift"], lambda a: mount(grasp + a * (lifted - grasp), params.yaw))
+        steps(DURATION["hold"], lambda a: None)
+        obj = d.sensor("object_pos").data.copy()
+        rise = obj[2] - obj_rest[2]
+        bid = self.obj_body
+        in_hand = False
+        for f in FINGERS:
+            tid = m.body(f"{f}_tip").id
+            if any({m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]} == {tid, bid} for c in d.contact[: d.ncon]):
+                in_hand = True
+        return {"label": int(rise > 0.5 * LIFT and in_hand), "rise": float(rise),
+                "moved": float(np.linalg.norm(obj_rest[:2] - self.obj0[:2]))}
