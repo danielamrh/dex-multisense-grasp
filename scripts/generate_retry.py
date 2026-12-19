@@ -7,6 +7,10 @@ the branches give the labels "with regrasp at c". Per episode: ep_XXXXX.npz (as 
 
 Usage:
     python scripts/generate_retry.py --out data/sim_a/retry --start 5000 --n 1500 --workers 7
+    python scripts/generate_retry.py --out data/sim_a/retry_smart --start 5000 --n 3000 --smart   # Experiment F2
+
+--smart: the regrasp feels the object position and squeezes harder (GraspEpisode.retry). Only the .json per episode is
+written (the first grasp is the same as in data/sim_a/retry, its label is stored and checked in the evaluation).
 """
 
 from __future__ import annotations
@@ -30,22 +34,29 @@ RETRY_SEED = 100_000_000         # grasp errors of the second attempt: sample_ep
 CUTS = (0.15, 0.20)
 
 
-def run_one(args: tuple[int, str]) -> dict:
-    i, out = args
+def run_one(args: tuple[int, str, bool]) -> dict:
+    i, out, smart = args
     path = Path(out) / f"ep_{i:05d}.npz"
     meta_path = path.with_suffix(".json")
-    if path.exists() and meta_path.exists():
+    if meta_path.exists() and (smart or path.exists()):
         return json.loads(meta_path.read_text())
     seed = SEED_BASE + i
     spec = sample_episode(seed)
     ep = GraspEpisode(SceneConfig(obj=spec.obj), spec.grasp)
+    again = sample_episode(seed + RETRY_SEED).grasp
+    if smart:
+        r = ep.run(snap_at=CUTS)
+        retry = {c: ep.retry(s, again, smart=True) for c, s in r["snapshots"].items()}
+        row = {"episode": i, "label": r["label"], "rise": r["rise"],
+               **{f"retry_{k}_{c:.2f}": v[k] for c, v in retry.items() for k in ("label", "rise", "moved", "felt", "felt_err")}}
+        meta_path.write_text(json.dumps(row))
+        return row
     rec = EpisodeRecorder(ep.m, ep.t0, ep.act, render=False)
     try:
         r = ep.run(rec, snap_at=CUTS)
         arrays = rec.arrays()
     finally:
         rec.close()
-    again = sample_episode(seed + RETRY_SEED).grasp
     retry = {c: ep.retry(s, again) for c, s in r["snapshots"].items()}
     np.savez_compressed(path, **arrays, label=np.int8(r["label"]))
     row = {"episode": i, **spec.flat(), "label": r["label"], "rise": r["rise"], "rise_lift_end": r["rise_lift_end"],
@@ -64,9 +75,10 @@ def main() -> None:
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--start", type=int, default=5000)
     ap.add_argument("--workers", type=int, default=7)
+    ap.add_argument("--smart", action="store_true")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    jobs = [(i, str(a.out)) for i in range(a.start, a.start + a.n)]
+    jobs = [(i, str(a.out), a.smart) for i in range(a.start, a.start + a.n)]
     t, rows = time.time(), []
     with Pool(a.workers) as pool:
         for k, row in enumerate(pool.imap_unordered(run_one, jobs, chunksize=2), 1):

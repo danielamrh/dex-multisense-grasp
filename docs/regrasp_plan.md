@@ -53,3 +53,28 @@ the comparison may be inconclusive even with 3000 episodes.
   failures would fail again.
 - **Limit:** the second attempt is just another random grasp. A regrasp that uses what went wrong (e.g. tighter closure, re-centering)
   would make every caught failure worth more, and could make the predictor quality matter more.
+
+## Experiment F2 — a regrasp that learns from the first attempt (plan fixed 2026-12-19, before the test run)
+
+**Smart regrasp** (`GraspEpisode.retry(..., smart=True)`): after putting the object down and before opening, the hand
+**feels** where the object is: midpoint between the thumb contact and the mean contact of the other fingertips (the robot knows
+these points from joint angles and fingertip touch). If the thumb and at least one finger touch the object, the new grasp is
+centred on the felt position (no random position error; the estimate brings its own). Otherwise the camera estimate with the
+usual random error is used. The new grasp **squeezes harder** (closure 1.3 instead of 0.7–1.05). Height and yaw errors: random as before.
+
+**Calibration** (episodes 9000–9399, not used for testing). Regrasp success after a first failure / success:
+random 29 % / 49 %; firmer only 36 % / 57 %; halved position error (assumed, not measured) 44 % / 70 %; both 50 % / 79 %.
+The touch estimate: equal weighting of all contacts was biased towards the three fingers (median error 1.8 cm, regrasp 34 % / 58 %);
+the thumb–finger midpoint (final, median error 1.4 cm, error measured against the resting position after release) gives 36 % / 62 %.
+The touch estimate is available after 27 % of first failures and 64 % of first successes. No further tuning.
+
+**Test.** The same 3000 episodes as Experiment F (5000–7999), same first grasps (checked: identical labels and rise),
+same predictions, same second-attempt grasp errors; only the regrasp is smart. Output `data/sim_a/retry_smart`.
+
+**Primary comparisons** (paired bootstrap over episodes, 5000 resamples, 95 % CI; each confirmed if the CI excludes zero):
+1. Success rate with smart − random regrasp, `proprio_reg` policy, c = 0.15 s, b = 0.40.
+2. Success rate `ft_reg` − `proprio_reg` with smart regrasp, c = 0.15 s, b = 0.40.
+
+**Secondary.** Curves over b for all policies; best b; c = 0.20 s; threshold policy; regrasp success split by whether the touch estimate was available.
+
+**What to expect.** A gain of a few percentage points for (1). For (2) probably again close to zero.

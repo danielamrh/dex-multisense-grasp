@@ -13,7 +13,7 @@ simulated without recording so the object comes to rest.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import mujoco
 import numpy as np
@@ -24,6 +24,7 @@ GRASP_OFFSET = np.array([-0.02, 0.03])   # object xy relative to palm origin (pa
 PALM_ABOVE_OBJ = 0.10                    # palm origin height above object center at grasp
 MIN_PALM_Z = 0.15                        # thumb reaches 0.142 m below the palm in the open pose
 LIFT = 0.10
+SMART_CLOSURE = 1.3                      # regrasp "smart": squeeze harder (finger joints stay inside their limits)
 SETTLE = 0.3
 PHASES = ("reach", "descend", "grasp", "lift", "hold")
 DURATION = {"reach": 1.5, "descend": 1.0, "grasp": 1.2, "lift": 1.5, "hold": 3.0}
@@ -156,10 +157,30 @@ class GraspEpisode:
         return {"label": label, "rise": float(rise), "rise_lift_end": float(lift_end_rise),
                 "phase_t": phase_t, "table_contact": table_contact, "grasp_palm": grasp, "snapshots": snaps}
 
-    def retry(self, snap: mujoco.MjData, params: GraspParams) -> dict:
+    def _touch_xy(self, d: mujoco.MjData) -> np.ndarray | None:
+        """Object position felt by the hand: midpoint between the thumb contact and the mean contact of the other fingertips
+        (thumb and fingers press on opposite sides; needs the thumb and >= 1 finger in contact, else None).
+        The robot knows these points from its joint angles and fingertip tactile sensors."""
+        m, pts = self.m, {}
+        for f in FINGERS:
+            tid = m.body(f"{f}_tip").id
+            c = [k.pos[:2] for k in d.contact[: d.ncon] if {m.geom_bodyid[k.geom1], m.geom_bodyid[k.geom2]} == {tid, self.obj_body}]
+            if c:
+                pts[f] = np.mean(c, 0)
+        others = [p for f, p in pts.items() if f != "th"]
+        if "th" not in pts or not others:
+            return None
+        return 0.5 * (pts["th"] + np.mean(others, 0))
+
+    def retry(self, snap: mujoco.MjData, params: GraspParams, smart: bool = False, callback=None) -> dict:
         """Abort the lift from a snapshot and grasp again: lower the object, open the hand, lift the palm clear,
         then a new scripted grasp at the object's current position (perception is assumed, as for the first grasp)
-        with new grasp errors `params`. Label as in `run`, relative to the object's resting height after release."""
+        with new grasp errors `params`. Label as in `run`, relative to the object's resting height after release.
+
+        smart: the regrasp uses what the first attempt revealed. Before opening, the hand feels where the object is
+        (`_touch_xy`); if that works, the new grasp is centred on the felt position instead of the camera estimate
+        (no random position error, the touch estimate brings its own). It also squeezes harder (SMART_CLOSURE).
+        callback(model, data) is called after every physics step (e.g. for rendering)."""
         m = self.m
         d = mujoco.MjData(m)
         mujoco.mj_copyData(d, m, snap)
@@ -175,6 +196,8 @@ class GraspEpisode:
             for i in range(n):
                 fn(i / max(n - 1, 1))
                 mujoco.mj_step(m, d)
+                if callback is not None:
+                    callback(m, d)
 
         def mount(xyz, yaw):
             h0 = self.cfg.mount_height
@@ -187,13 +210,20 @@ class GraspEpisode:
                 d.ctrl[self.act[j]] = v
 
         steps(0.4, lambda a: mount(cur + a * (down - cur), yaw0))
+        felt = self._touch_xy(d) if smart else None
         steps(0.5, lambda a: fingers(old.closure * (1 - a)))
         steps(0.5, lambda a: mount(down + a * (clear - down), yaw0))
         steps(0.3, lambda a: None)
         obj_rest = d.sensor("object_pos").data.copy()
         # new grasp at the current object position
+        if smart:
+            params = replace(params, closure=SMART_CLOSURE)
+        target = obj_rest.copy()
+        if felt is not None:
+            target[:2] = felt
+            params = replace(params, offset_xy=(0.0, 0.0))
         self.p, obj0 = params, self.obj0
-        self.obj0 = obj_rest
+        self.obj0 = target
         try:
             grasp = self.grasp_palm_pose()
         finally:
@@ -214,4 +244,5 @@ class GraspEpisode:
             if any({m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]} == {tid, bid} for c in d.contact[: d.ncon]):
                 in_hand = True
         return {"label": int(rise > 0.5 * LIFT and in_hand), "rise": float(rise),
-                "moved": float(np.linalg.norm(obj_rest[:2] - self.obj0[:2]))}
+                "moved": float(np.linalg.norm(obj_rest[:2] - self.obj0[:2])), "felt": felt is not None,
+                "felt_err": float(np.linalg.norm(felt - obj_rest[:2])) if felt is not None else float("nan")}
