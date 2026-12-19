@@ -12,11 +12,14 @@ and checks the main finding on real robot data.
 puts the object down, feels where it is, and grasps again, firmer. Example chosen to show a successful regrasp (it works in about 4 of 10 caught failures).
 Rendered with [`scripts/render_video.py`](scripts/render_video.py).*
 
+**Report:** [`docs/report.md`](docs/report.md): questions, results and limits of all experiments on two pages.
+
 Successor to [`dex-manip-rl`](https://github.com/danielamrh/RL_projects) (Allegro hand, webcam demos → BC → SAC,
 proprioception only).
 
-> **Status (Dec 2026):** simulation, data generator, training pipeline and first sensor ablation are done.
-> The small benefit of wrist force/torque found in simulation is confirmed on 10 000 real lifts with a 4-finger hand.
+> **Status (Dec 2026):** sensor ablation in simulation, confirmation on 10 000 real lifts, and reactions to the warning are done.
+> Wrist force/torque predicts slightly better (sim and real), but the reaction matters far more: regrasping on warning raises success
+> from 50 % to 63 % in simulation. Open: fingertip tactile images on real data (January 2027).
 
 ## Task
 
@@ -188,7 +191,7 @@ data/, outputs/  local only (git-ignored)
 
 ## Next
 
-1. **Real data:** the Digit 360 tactile images of the TU Dresden dataset were not evaluated: loading them without the whole files costs
-   20–30 MB per trial (see [`docs/datasets.md`](docs/datasets.md)), decided 2026-12-18 not to pursue.
+1. **Real data:** the Digit 360 tactile images of the TU Dresden dataset (Experiment E): 800 trials extracted on Kaggle, 143 done; the data
+   server is closed until early January 2027, then the planned evaluation runs ([`docs/tud_plan.md`](docs/tud_plan.md)).
    Notes on datasets: [`docs/datasets.md`](docs/datasets.md), papers: [`docs/literature.md`](docs/literature.md).
 2. **Simulation:** taxels on phalanges and palm, stiffer fingers, a vision encoder that keeps position information.
