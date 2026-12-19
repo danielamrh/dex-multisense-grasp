@@ -164,16 +164,20 @@ import zipfile
 
 
 def find_earlier(root="/kaggle/input"):
-    # earlier output: a folder named tactile_full with object subfolders, or a zip that contains tactile_full/
+    # earlier output: a folder named tactile_full, or a zip that contains tactile_full/; the one with the most trials wins
+    best, most = None, 0
     for d, dirs, files in os.walk(root):
-        if os.path.basename(d) == "tactile_full" and dirs:
-            return d
+        if os.path.basename(d) == "tactile_full":
+            n = len(glob.glob(d + "/*/*.npz"))
+            if n > most:
+                best, most = d, n
         for f in files:
             if f.endswith(".zip"):
                 with zipfile.ZipFile(os.path.join(d, f)) as z:
-                    if any(n.startswith("tactile_full/") for n in z.namelist()[:10]):
-                        return os.path.join(d, f)
-    return None
+                    n = sum(x.startswith("tactile_full/") and x.endswith(".npz") for x in z.namelist())
+                if n > most:
+                    best, most = os.path.join(d, f), n
+    return best
 
 
 src = find_earlier() if RESUME_FROM == "auto" else RESUME_FROM

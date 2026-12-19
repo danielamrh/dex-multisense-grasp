@@ -113,8 +113,14 @@ def main() -> None:
     def job(n, i, dst):
         if deadline and time.time() > deadline:
             raise Late
-        save(extract(download(n, i, read)), dst)
-        return i.compress_size
+        for k in range(3):                                   # whole-trial retries: the server has outages of minutes
+            try:
+                save(extract(download(n, i, read)), dst)
+                return i.compress_size
+            except (IOError, OSError):
+                if k == 2 or (deadline and time.time() > deadline):
+                    raise
+                time.sleep(300)
 
     with ThreadPoolExecutor(a.workers) as ex:
         futs = {ex.submit(job, *j): j[1].filename for j in jobs}

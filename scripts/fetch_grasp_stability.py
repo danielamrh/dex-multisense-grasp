@@ -26,9 +26,20 @@ BUNDLE = f"{API}/bundles/1ac0688d-4f8f-4596-b4c3-8cd73b9eea62/bitstreams?size=10
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "data" / "grasp_stability"
 
 
-def list_bitstreams() -> dict[str, dict]:
-    with urllib.request.urlopen(BUNDLE) as r:
-        items = json.load(r)["_embedded"]["bitstreams"]
+def list_bitstreams(wait_min: float = 60) -> dict[str, dict]:
+    """File list of the dataset. The server is sometimes unavailable (HTTP 503): retry for up to `wait_min` minutes."""
+    import time
+    t0 = time.time()
+    while True:
+        try:
+            with urllib.request.urlopen(BUNDLE, timeout=60) as r:
+                items = json.load(r)["_embedded"]["bitstreams"]
+            break
+        except OSError as e:
+            if time.time() - t0 > wait_min * 60:
+                raise
+            print(f"server not available ({e!r:.80}), retrying in 2 min", flush=True)
+            time.sleep(120)
     return {b["name"]: {"uuid": b["uuid"], "size": b["sizeBytes"]} for b in items}
 
 
