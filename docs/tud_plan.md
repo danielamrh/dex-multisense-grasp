@@ -176,3 +176,6 @@ a model that never saw its object, so the baseline already uses all 10 000 trial
 (`scripts/extract_tactile_full.py`, `notebooks/kaggle_tactile_frames.ipynb`). Same 800 trials (`docs/tactile_subset_trials.txt`, names only),
 same features, models and comparisons as fixed above. Only change: frames are kept from 0.65 s before to 0.6 s after the `lift` stamp,
 which contains the planned window for every trial (start of motion at most 0.34 s). Loading the frames costs 2–3 times more than estimated (see `datasets.md`), no tactile data were downloaded beyond tests on 4 trials.
+**Status 2026-12-19:** 143 of 800 trials extracted (140 usable at 0.20 s), then the TU Dresden server (OPARA) went offline (HTTP 503; closed
+over Christmas, back about 2027-01-04). Evaluation `scripts/eval_tactile.py` is written; `check` showed coverage only, no outcome comparison
+has been run. Resume on Kaggle after the server is back (notebook finds the earlier output with the most trials by itself).
