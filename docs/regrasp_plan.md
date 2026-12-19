@@ -119,3 +119,36 @@ squeeze), reported over a grid of (b1, b2) as exploration only.
 
 **What to expect.** Squeezing should be better than the regrasp at large shares and may be close to "always squeeze", which would mean
 the early warning matters little for this reaction (in simulation squeezing has no cost; on a real robot it can damage fragile objects).
+
+## Results F3 (2026-12-19)
+
+![success rate by reaction](figures/react_curves.png)
+
+Squeezing rescues 19 % of failures and keeps 94 % of successes (0.15 s); squeezing every grasp gives 56.7 % (never react: 50.4 %).
+
+| Reaction for the 40 % most likely failures (proprio, 0.15 s) | success |
+|---|---|
+| none | 50.4 % |
+| squeeze | 54.5 % |
+| random regrasp | 60.1 % |
+| smart regrasp | 62.8 % |
+| squeeze every grasp (no predictor) | 56.7 % |
+
+- **Primary 1, squeeze − smart regrasp (b = 0.40): −8.3 points [−9.8, −7.0].** Not what we hoped: as a reaction to the warning, squeezing is much worse than regrasping.
+- **Primary 2, squeeze on warning − always squeeze: −2.2 points [−3.4, −1.1].** Squeezing only the warned grasps is worse than squeezing all of them.
+- **Why** (exploratory, split by predicted stability p, 0.15 s):
+
+| p | grasps | failures among them | squeeze rescues | regrasp rescues |
+|---|---|---|---|---|
+| < 0.05 | 1017 | 97 % | 8 % | 34 % |
+| 0.05–0.5 | 498 | 64 % | 36 % | 43 % |
+| 0.5–0.95 | 740 | 20 % | 52 % | 52 % |
+| > 0.95 | 745 | 5 % | 62 % | 47 % |
+
+  The grasps the predictor is most sure about are failures where the object is already sliding out; squeezing cannot catch them,
+  only a regrasp can. Squeezing rescues the failures that still look fine at 0.15 s, which a warning does not pick out.
+- **Combined policy (exploration, not planned as a primary):** regrasp the lowest-ranked 35 %, squeeze the next 50 %: **65.3 %**
+  (best smart regrasp alone 63.5 %). At 0.20 s: 40 % / 40 %, 64.6 %.
+- F/T vs proprio for squeezing: all differences within ±0.6 points.
+- Caveat: in simulation squeezing costs nothing. On a real robot, squeezing every grasp risks damaging soft or fragile objects;
+  the predictor then decides who gets squeezed and who gets regrasped.

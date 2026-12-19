@@ -88,6 +88,16 @@ At 0.15 s after lift start the robot aborts the grasps its predictor considers m
 - **Wrist F/T: +0.5 points [−0.2, +0.9], not confirmed.** With a better regrasp the F/T policy is slightly ahead at larger shares
   (+0.7 [+0.2, +1.5] at 50 %, exploratory), but the gain stays below one point.
 
+**React without letting go** (Experiment F3): squeeze harder instead of regrasping.
+
+![success rate by reaction](docs/figures/react_curves.png)
+
+- Squeezing the 40 % warned grasps gives only 54.5 % (smart regrasp 62.8 %; difference −8.3 points [−9.8, −7.0]), and squeezing *every*
+  grasp is better still (56.7 %). The clearest warnings are objects already sliding out: too late to squeeze, only a regrasp saves them.
+  Squeezing helps the failures that still look fine at 0.15 s.
+- Best in this simulation (exploratory): **regrasp the 35 % clearest warnings and squeeze the next 50 % → 65.3 %**, from 50.4 % without reaction.
+  Squeezing is free here; on a real robot it can damage fragile objects.
+
 ## Results (real robot)
 
 [TU Dresden grasp stability](https://doi.org/10.25532/OPARA-1588): 10 000 grasps of 200 objects with a 4-finger hand. Same question as in simulation:
