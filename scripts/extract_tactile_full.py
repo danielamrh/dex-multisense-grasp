@@ -82,6 +82,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--max-hours", type=float, default=None, help="start no new download after this time")
     a = ap.parse_args()
     if a.local:
         t0 = time.time()
@@ -103,7 +104,15 @@ def main() -> None:
     print(f"{len(want)} trials wanted, {len(jobs)} to fetch", flush=True)
     t0, done, gb, failed = time.time(), 0, 0.0, []
 
+    deadline = t0 + a.max_hours * 3600 if a.max_hours else None
+    skipped = 0
+
+    class Late(Exception):
+        pass
+
     def job(n, i, dst):
+        if deadline and time.time() > deadline:
+            raise Late
         save(extract(download(n, i, read)), dst)
         return i.compress_size
 
@@ -113,12 +122,15 @@ def main() -> None:
             try:
                 gb += f.result() / 1e9
                 done += 1
+            except Late:
+                skipped += 1
+                continue
             except Exception as e:
                 failed.append((futs[f], repr(e)[:200]))
             if (done + len(failed)) % 10 == 0:
                 print(f"  {done}/{len(jobs)}  {gb:.1f} GB  {len(failed)} failed  {time.time() - t0:.0f} s  "
                       f"{gb * 1e3 / max(time.time() - t0, 1):.0f} MB/s", flush=True)
-    print(f"done {done}, failed {len(failed)}, {gb:.1f} GB, {time.time() - t0:.0f} s")
+    print(f"done {done}, failed {len(failed)}, skipped after time limit {skipped}, {gb:.1f} GB, {time.time() - t0:.0f} s")
     for x in failed:
         print("  FAILED", *x)
 

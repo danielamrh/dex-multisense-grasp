@@ -142,7 +142,9 @@ Plan: `docs/tud_plan.md`, Experiment E. Code: [github.com/{GH}](https://github.c
 **Before running**
 1. *Settings -> Internet -> on*. No GPU needed (*Accelerator: None*).
 2. *Save Version -> Save & Run All* (runs in the background, up to 12 h).
-3. If it stops early: attach the output of that version as input, set `RESUME_FROM`, run again. Finished trials are skipped.
+3. If not all 800 trials are done: attach the output of that version as input (*Add Input*) and run again. The notebook finds
+   the earlier `tactile_full/` folder or `tactile.zip` under `/kaggle/input` by itself; finished trials are skipped.
+   Downloading stops after `MAX_HOURS`, so the zip is always written before Kaggle's 12 h limit.
 
 Bring results home: download `tactile.zip` from the version's output and unzip it into `data/grasp_stability/` locally
 (the zip contains `tactile_full/`). **Keep the output private** (license: no redistribution of derived data).
@@ -150,21 +152,47 @@ Bring results home: download `tactile.zip` from the version's output and unzip i
     code("""
 REPO_DIR = "/kaggle/working/repo"
 OUT = "/kaggle/working/tactile_full"
-RESUME_FROM = None          # e.g. "/kaggle/input/<earlier-output>/tactile_full"
+RESUME_FROM = "auto"        # "auto": search /kaggle/input for tactile_full/ or tactile.zip; None: start from scratch
 WORKERS = 6
+MAX_HOURS = 11.0            # stop starting new downloads after this, leaves time for the zip
 """),
     code(f"""
-import os, shutil, subprocess, sys
+import glob, os, shutil, subprocess, sys
 if not os.path.exists(REPO_DIR):
     subprocess.run(["git", "clone", "-q", "https://github.com/{GH}.git", REPO_DIR], check=True)
-if RESUME_FROM and not os.path.exists(OUT):
-    shutil.copytree(RESUME_FROM, OUT)
+import zipfile
+
+
+def find_earlier(root="/kaggle/input"):
+    # earlier output: a folder named tactile_full with object subfolders, or a zip that contains tactile_full/
+    for d, dirs, files in os.walk(root):
+        if os.path.basename(d) == "tactile_full" and dirs:
+            return d
+        for f in files:
+            if f.endswith(".zip"):
+                with zipfile.ZipFile(os.path.join(d, f)) as z:
+                    if any(n.startswith("tactile_full/") for n in z.namelist()[:10]):
+                        return os.path.join(d, f)
+    return None
+
+
+src = find_earlier() if RESUME_FROM == "auto" else RESUME_FROM
+if src and not os.path.exists(OUT):
+    if src.endswith(".zip"):
+        with zipfile.ZipFile(src) as z:
+            z.extractall("/kaggle/working")
+    else:
+        shutil.copytree(src, OUT)
+    print("resumed from", src)
+os.makedirs(OUT, exist_ok=True)
+n0 = len([p for p in glob.glob(OUT + "/*/*.npz") if not p.endswith(".tmp.npz")])
+print(n0, "trials already there")
 print(subprocess.run(["git", "-C", REPO_DIR, "log", "--oneline", "-1"], capture_output=True, text=True).stdout)
 """),
     code("""
 import subprocess, sys
 p = subprocess.run([sys.executable, "-u", f"{REPO_DIR}/scripts/extract_tactile_full.py", "--trials", f"{REPO_DIR}/docs/tactile_subset_trials.txt",
-                    "--out", OUT, "--workers", str(WORKERS)])
+                    "--out", OUT, "--workers", str(WORKERS), "--max-hours", str(MAX_HOURS)])
 print("exit code", p.returncode)
 """),
     code("""
