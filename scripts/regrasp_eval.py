@@ -4,6 +4,7 @@ Needs data/sim_a/retry (scripts/generate_retry.py, build_cache.py --test-only --
 
 Usage:
     python scripts/regrasp_eval.py                      # predictions (cached), policies, bootstrap, plot
+    python scripts/regrasp_eval.py --smart              # Experiment F2: smart regrasp (data/sim_a/retry_smart)
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from compare_variants import auroc, predict_run
 ROOT = Path("data/sim_a/retry")
 RUNS = Path("outputs/runs/v1")
 OUT = Path("outputs/regrasp")
+PRED = OUT / "pred"                    # predictions are the same for F and F2
+SMART = Path("data/sim_a/retry_smart")
 VARIANTS = ("proprio_reg", "ft_reg")
 CUTS = (0.15, 0.20)
 BUDGETS = np.round(np.arange(0, 1.0001, 0.05), 2)
@@ -31,7 +34,7 @@ def scores(cut: float) -> dict[str, np.ndarray]:
     for v in VARIANTS:
         ps = []
         for run in sorted((RUNS / v / f"cut{cut:.2f}").glob("seed*")):
-            f = OUT / "pred" / f"{v}_{cut:.2f}_{run.name}.npz"
+            f = PRED / f"{v}_{cut:.2f}_{run.name}.npz"
             if not f.exists():
                 m = json.loads((run / "metrics.json").read_text())
                 p, yy = predict_run(run, m, ROOT / "cache")
@@ -69,18 +72,34 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--boot", type=int, default=5000)
     ap.add_argument("--threads", type=int, default=7)
+    ap.add_argument("--smart", action="store_true")
     a = ap.parse_args()
+    global OUT
     torch.set_num_threads(a.threads)
+    if a.smart:
+        OUT = Path("outputs/regrasp_smart")
     OUT.mkdir(parents=True, exist_ok=True)
     meta = pd.read_csv(ROOT / "cache" / "meta.csv")
     idx = pd.read_csv(ROOT / "index.csv").set_index("episode").loc[meta.episode]
     first = idx.label.to_numpy()
+    if a.smart:
+        import json
+        sm = pd.DataFrame([json.loads(p.read_text()) for p in SMART.glob("ep_*.json")]).set_index("episode").loc[meta.episode]
+        assert (sm.label.to_numpy() == first).all() and np.allclose(sm.rise, idx.rise, atol=1e-12), "first grasps differ"
     print(f"{len(first)} episodes, success without regrasp {first.mean():.3f}")
     curves, rows = [], []
     for cut in CUTS:
         s = scores(cut)
         assert (s["y"] == first).all(), "cache labels differ from index.csv"
-        again = idx[f"retry_label_{cut:.2f}"].to_numpy()
+        rand = idx[f"retry_label_{cut:.2f}"].to_numpy()
+        again = sm[f"retry_label_{cut:.2f}"].to_numpy().astype(int) if a.smart else rand
+        if a.smart:
+            felt = sm[f"retry_felt_{cut:.2f}"].to_numpy().astype(bool)
+            for f0 in (0, 1):
+                for fe in (False, True):
+                    k = (first == f0) & (felt == fe)
+                    rows.append({"cut": cut, "comparison": f"smart regrasp success, first={f0}, felt={fe}", "value": again[k].mean(),
+                                 "regrasp_share": k.mean()})
         print(f"\ncut-off {cut:.2f} s: AUROC " + ", ".join(f"{v} {auroc(s[v], first):.4f}" for v in VARIANTS)
               + f"; regrasp success {again.mean():.3f} (after a first failure {again[first == 0].mean():.3f}, "
               f"after a first success {again[first == 1].mean():.3f})")
@@ -107,6 +126,17 @@ def main() -> None:
             lo, hi = np.percentile(d, [2.5, 97.5])
             rows.append({"cut": cut, "comparison": f"ft_reg - proprio_reg, b = {b}", "value": full, "lo95": lo, "hi95": hi,
                          "primary": cut == 0.15 and b == 0.4})
+        if a.smart:                                            # smart - random regrasp, same proprio_reg policy
+            for b in (0.2, 0.3, 0.4, 0.5, 0.6):
+                full = outcome(first, again, order["proprio_reg"], b).mean() - outcome(first, rand, order["proprio_reg"], b).mean()
+                d = np.empty(a.boot)
+                for k in range(a.boot):
+                    i = rng.integers(0, len(first), len(first))
+                    o = np.argsort(s["proprio_reg"][i] + rng.random(len(i)) * 1e-9)
+                    d[k] = outcome(first[i], again[i], o, b).mean() - outcome(first[i], rand[i], o, b).mean()
+                lo, hi = np.percentile(d, [2.5, 97.5])
+                rows.append({"cut": cut, "comparison": f"smart - random regrasp (proprio_reg), b = {b}", "value": full,
+                             "lo95": lo, "hi95": hi, "primary": cut == 0.15 and b == 0.4})
     c = pd.DataFrame(curves)
     c.to_csv(OUT / "curves.csv", index=False)
     r = pd.DataFrame(rows)
