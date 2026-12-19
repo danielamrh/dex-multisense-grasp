@@ -98,3 +98,24 @@ same predictions, same second-attempt grasp errors; only the regrasp is smart. O
 - Regrasp success after a first failure 38 % (felt: 47 %, n = 366; not felt: 35 %, n = 1123), after a first success 60 % (felt 69 %, not felt 45 %).
   The touch estimate is available after 25 % of failures and 63 % of successes, as in the calibration.
 - Best share to regrasp moves from 40–45 % to about 50 %; threshold policy "p < 0.5": 63.4 % (proprio), 64.3 % (F/T).
+
+## Experiment F3 — react without letting go (plan fixed 2026-12-19, before the test run)
+
+**Reaction** (`GraspEpisode.squeeze`): at c after lift start the fingers close further, to closure 1.3 within 0.2 s, while the lift
+continues as scripted; then hold. Nothing else changes (checked: with the original closure the branch reproduces the run exactly).
+
+**Calibration** (episodes 9000–9399): rescued failures / kept successes: closure 1.3 21 % / 95 %; 1.3 with 0.3 s lift pause 22 % / 95 %;
+1.5 20 % / 91 %; 1.5 with pause 20 % / 92 %. Chosen: 1.3 without pause (simplest; differences are within noise).
+Compared with the smart regrasp (36 % / 62 %), squeezing rescues fewer failures but almost never spoils a good grasp.
+
+**Test.** The same 3000 episodes and predictions as F/F2. Output `data/sim_a/retry_squeeze`.
+
+**Primary comparisons** (paired bootstrap over episodes, 5000 resamples, 95 % CI):
+1. Squeeze − smart regrasp, `proprio_reg` policy, c = 0.15 s, b = 0.40.
+2. Squeeze with the predictor (`proprio_reg`, b = 0.40) − always squeeze (b = 1). Tells whether the warning is needed at all for this reaction.
+
+**Secondary.** Curves over b; `ft_reg` − `proprio_reg`; c = 0.20 s; a combined policy (lowest-ranked share b1 regrasp, the next share b2
+squeeze), reported over a grid of (b1, b2) as exploration only.
+
+**What to expect.** Squeezing should be better than the regrasp at large shares and may be close to "always squeeze", which would mean
+the early warning matters little for this reaction (in simulation squeezing has no cost; on a real robot it can damage fragile objects).

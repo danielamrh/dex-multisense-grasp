@@ -157,6 +157,52 @@ class GraspEpisode:
         return {"label": label, "rise": float(rise), "rise_lift_end": float(lift_end_rise),
                 "phase_t": phase_t, "table_contact": table_contact, "grasp_palm": grasp, "snapshots": snaps}
 
+    def squeeze(self, snap: mujoco.MjData, cut: float, pause: float = 0.0, closure: float = SMART_CLOSURE,
+                ramp: float = 0.2, callback=None) -> dict:
+        """React without letting go: from a snapshot taken `cut` s after lift start, close the fingers further (to `closure`
+        within `ramp` s), optionally stop the lift for `pause` s meanwhile, then finish the scripted lift and hold.
+        Label as in `run` (relative to the object's start position)."""
+        m, p = self.m, self.p
+        d = mujoco.MjData(m)
+        mujoco.mj_copyData(d, m, snap)
+        grasp = self.grasp_palm_pose()
+        lifted = grasp + np.array([0, 0, LIFT])
+        n_lift = int(round(DURATION["lift"] / m.opt.timestep))
+        k0 = int(round(cut / m.opt.timestep))                  # lift steps already done
+        t_start = d.time
+        c0 = p.closure
+
+        def fingers_at(t):
+            a = min(1.0, (t - t_start) / ramp) if ramp > 0 else 1.0
+            for j, v in finger_targets(c0 + a * (closure - c0)).items():
+                d.ctrl[self.act[j]] = v
+
+        def step():
+            fingers_at(d.time)
+            mujoco.mj_step(m, d)
+            if callback is not None:
+                callback(m, d)
+
+        for _ in range(int(round(pause / m.opt.timestep))):     # mount target stays where it is
+            step()
+        for i in range(k0, n_lift):
+            a = i / max(n_lift - 1, 1)
+            self._mount_target_d(d, grasp + a * (lifted - grasp), p.yaw)
+            step()
+        for _ in range(int(round(DURATION["hold"] / m.opt.timestep))):
+            step()
+        obj = d.sensor("object_pos").data.copy()
+        rise = obj[2] - self.obj0[2]
+        in_hand = any({m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]} == {m.body(f"{f}_tip").id, self.obj_body}
+                      for f in FINGERS for c in d.contact[: d.ncon])
+        return {"label": int(rise > 0.5 * LIFT and in_hand), "rise": float(rise)}
+
+    def _mount_target_d(self, d: mujoco.MjData, palm_xyz: np.ndarray, yaw: float) -> None:
+        h0 = self.cfg.mount_height
+        for ax, v in zip(("mount_x", "mount_y", "mount_z"), (palm_xyz[0], palm_xyz[1], palm_xyz[2] - h0)):
+            d.ctrl[self.act[ax]] = v
+        d.ctrl[self.act["mount_yaw"]] = yaw
+
     def _touch_xy(self, d: mujoco.MjData) -> np.ndarray | None:
         """Object position felt by the hand: midpoint between the thumb contact and the mean contact of the other fingertips
         (thumb and fingers press on opposite sides; needs the thumb and >= 1 finger in contact, else None).
