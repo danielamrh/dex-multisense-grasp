@@ -78,3 +78,23 @@ same predictions, same second-attempt grasp errors; only the regrasp is smart. O
 **Secondary.** Curves over b for all policies; best b; c = 0.20 s; threshold policy; regrasp success split by whether the touch estimate was available.
 
 **What to expect.** A gain of a few percentage points for (1). For (2) probably again close to zero.
+
+## Results F2 (2026-12-19)
+
+![success rate with smart regrasp](figures/regrasp_smart_curves.png)
+
+| Share regrasped (0.15 s) | never | random choice | proprio | proprio + F/T | perfect choice |
+|---|---|---|---|---|---|
+| 20 % | 50.4 % | 50.1 % | 56.8 % | 56.6 % | 69.3 % |
+| 40 % | 50.4 % | 50.1 % | 62.8 % | 63.3 % | 69.3 % |
+| 50 % | 50.4 % | 49.8 % | 63.5 % | 64.2 % | 69.3 % |
+| 60 % | 50.4 % | 49.3 % | 62.3 % | 62.9 % | 69.3 % |
+| 100 % | — | 49.3 % | 49.3 % | 49.3 % | — |
+
+- **Primary 1, smart − random regrasp (`proprio_reg`, 0.15 s, 40 %): +2.7 points [+1.8, +3.7], confirmed.** At 0.20 s +2.5 [+1.6, +3.4].
+  The gain grows with the share regrasped (+5.6 at 60 %), because the smart regrasp also keeps more of the good grasps.
+- **Primary 2, `ft_reg` − `proprio_reg` (smart regrasp, 0.15 s, 40 %): +0.5 points [−0.2, +0.9], not confirmed.** At 50 % +0.7 [+0.2, +1.5]
+  (secondary, not corrected for multiple comparisons); at 0.20 s all CIs include zero.
+- Regrasp success after a first failure 38 % (felt: 47 %, n = 366; not felt: 35 %, n = 1123), after a first success 60 % (felt 69 %, not felt 45 %).
+  The touch estimate is available after 25 % of failures and 63 % of successes, as in the calibration.
+- Best share to regrasp moves from 40–45 % to about 50 %; threshold policy "p < 0.5": 63.4 % (proprio), 64.3 % (F/T).

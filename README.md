@@ -4,6 +4,14 @@ Which sensors help a dexterous robot hand notice early that a grasp will fail? T
 IMU, tactile and wrist force/torque** sensing add on top of proprioception, in a MuJoCo simulation with an Allegro hand,
 and checks the main finding on real robot data.
 
+| Grasp that holds | Grasp that fails | Warning → abort → smart regrasp |
+|---|---|---|
+| ![stable grasp](docs/media/stable.gif) | ![failed grasp](docs/media/fail.gif) | ![regrasp](docs/media/regrasp.gif) |
+
+*Simulated test grasps (MuJoCo, Allegro hand). Right: 0.15 s after lift start the predictor gives a 99 % failure risk; the hand
+puts the object down, feels where it is, and grasps again, firmer. Example chosen to show a successful regrasp (it works in about 4 of 10 caught failures).
+Rendered with [`scripts/render_video.py`](scripts/render_video.py).*
+
 Successor to [`dex-manip-rl`](https://github.com/danielamrh/RL_projects) (Allegro hand, webcam demos → BC → SAC,
 proprioception only).
 
@@ -64,6 +72,21 @@ At 0.15 s after lift start the robot aborts the grasps its predictor considers m
 - **Regrasping the 40 % most likely failures raises the success rate from 50 % to 60 %** (random choice: 45 %).
 - **Wrist F/T makes no difference here** (0.0 percentage points, 95 % CI [−0.5, +0.4]) although it predicts slightly better: the regrasp
   succeeds in only 28 % of the caught failures, so small gains in prediction quality hardly matter.
+
+**A regrasp that learns from the first attempt** (Experiment F2, same 3000 episodes): before letting go, the hand feels where the object is
+(midpoint of thumb and finger contacts) and centres the new grasp there; it also squeezes harder.
+
+![success rate with smart regrasp](docs/figures/regrasp_smart_curves.png)
+
+| Regrasp 40 % most likely failures (0.15 s) | random regrasp | smart regrasp |
+|---|---|---|
+| success rate (never regrasp: 50.4 %) | 60.1 % | **62.8 %** (best share 50 %: 63.5 %) |
+| regrasp success after a first failure / success | 28 % / 49 % | 38 % / 60 % |
+
+- **Smart regrasp: +2.7 percentage points, 95 % CI [+1.8, +3.7] (confirmed).** It helps most when the hand can still feel the object
+  (47 % after a failure, 69 % after a success); after many failures the thumb has already lost contact.
+- **Wrist F/T: +0.5 points [−0.2, +0.9], not confirmed.** With a better regrasp the F/T policy is slightly ahead at larger shares
+  (+0.7 [+0.2, +1.5] at 50 %, exploratory), but the gain stays below one point.
 
 ## Results (real robot)
 
